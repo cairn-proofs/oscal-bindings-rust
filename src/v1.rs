@@ -10,6 +10,13 @@ mod error;
 
 pub use error::{Category, Entry, Error, Version};
 
+#[cfg_attr(
+    not(any(test, fuzzing)),
+    expect(dead_code, reason = "the parse operations of later issues read JSON")
+)]
+#[cfg_attr(fuzzing, allow(dead_code))]
+pub(crate) mod json;
+
 /// The OSCAL release that this binding was generated from.
 pub const OSCAL_RELEASE: &str = "1.2.3";
 

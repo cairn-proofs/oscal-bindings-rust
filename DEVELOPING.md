@@ -17,6 +17,16 @@ Cargo.lock            committed
 src/lib.rs            #![forbid(unsafe_code)], pub mod v1
 src/v1.rs             OSCAL_RELEASE, SPEC_VERSION, re-exports of the error model
 src/v1/error.rs       Category, Error, Entry, Version and their unit tests
+src/v1/json.rs        the JSON tree, the depth limit, Value and Value::visit
+src/v1/json/location.rs  Step, Location and the RFC 9535 Normalized Path rendering
+src/v1/json/read.rs   the JSON reader and its unit tests
+src/v1/json/tests.rs  the archive tests, the small-stack tests and the benchmark
+src/fuzzing.rs        the entry point of the fuzz target, in a --cfg fuzzing build
+docs/limits.md        the limits of the binding and their operations
+fuzz/Cargo.toml       the fuzz crate, its own workspace, not a member of the root
+fuzz/Cargo.lock       committed
+fuzz/.gitignore       target, corpus, artifacts and coverage
+fuzz/fuzz_targets/read_json.rs  the libFuzzer target of the reader
 data/                 the vendored files of the pinned archive, byte for byte
 tests/pin.rs          the tests that compare the crate with the pinned archive
 xtask/src/lib.rs      archive reader, VENDORED list, mismatch check
@@ -40,12 +50,21 @@ cargo deny check
 mise run check-binding
 mise run check-binding --write
 cargo xtask vendor
+cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture
+mise run fuzz
 ```
 
 `mise run archive` downloads the pinned archive and verifies its sha256. `cargo test --workspace` verifies the
 crate and the vendored copies against the archive, so it needs `OSCAL_SPECS_ARCHIVE`. `mise run check-binding`
 verifies the archive and runs its binding checker on the working tree. With `--write`, the checker refreshes `badge`
 and `docs/conformance.md`. `cargo xtask vendor` copies the files of the archive into `data/`.
+
+`read_time_grows_linearly` is the benchmark of the JSON reader. It is an ignored test, so the default test run does
+not run it. It reads generated inputs of 10, 25 and 50 MiB, built from the corpus documents, and it prints the time
+and the MiB per second of each input. `mise run fuzz` runs the fuzz target `read_json` for 300 seconds, with the
+corpus documents as seeds. The task `fuzz` needs the nightly toolchain
+(`rustup toolchain install nightly --profile minimal`) and `cargo-fuzz`
+(`cargo install cargo-fuzz --locked --version 0.13.2`).
 
 ## The spec pin
 

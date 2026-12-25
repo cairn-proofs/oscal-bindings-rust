@@ -1,0 +1,87 @@
+# Workflows
+
+## First-time setup in a clone or worktree
+
+1. `mise install`
+2. `mise run archive` (again after switching to a branch with another pin)
+3. Run commands in a shell that loads the mise environment, or export `OSCAL_SPECS_ARCHIVE` yourself.
+
+## Local checks before a commit
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check
+mise run check-binding
+```
+
+The pre-commit hook (active when `core.hooksPath` is `.githooks`, set per clone, see `review_notes.md`) then verifies the archive hash and runs the binding checker on the staged files. When
+`openspec/spec-ids.yaml` is staged, it also runs `openspec validate --all --strict`. Do not use `--no-verify`.
+
+## Commit flow
+
+```mermaid
+sequenceDiagram
+    participant Dev
+    participant Hook as .githooks/pre-commit
+    participant Arch as OSCAL_SPECS_ARCHIVE
+    participant Chk as check-binding.mjs
+    Dev->>Hook: git commit
+    Hook->>Hook: read pin.sha256 from the staged record
+    Hook->>Arch: compute sha256
+    Arch-->>Hook: must equal the pin
+    Hook->>Chk: run on staged files
+    Chk-->>Hook: ok or rule-named failure
+    Hook->>Hook: openspec validate (if ledger staged)
+    Hook-->>Dev: commit or stop
+```
+
+## Moving the spec pin
+
+1. Edit `pin.sha256` in `openspec/traceability.json`.
+2. Extract the new archive to a temporary directory and run its `templates/binding/bin/install.sh` in the repository
+   root with `--archive <file>` and no `--sha256`. Run it without `--openspec` (this binding registers no store with the
+   script).
+3. Set the `references` id in `openspec/config.yaml` by hand to `oscal-bindings-specs-` plus the new `VERSION`, with each
+   run of other characters written as `-`. Run `openspec store register` for the new store.
+4. `cargo xtask vendor`, then set `SPEC_VERSION` in `src/v1.rs`. On a new OSCAL release, set `OSCAL_RELEASE` and
+   `VENDORED` too.
+5. Give a status to each new requirement. Give `not-offered` to each conditional requirement of a feature this binding
+   does not offer.
+6. `mise run check-binding --write`, then commit the record and `docs/conformance.md` together.
+
+## Adding a public operation
+
+1. A contract requirement must define it (SRF-001). Otherwise it is binding-local and needs a spec in
+   `openspec/specs/` with a prefix of this binding.
+2. Add an entry to `operations` in `openspec/traceability.json` and set the requirement status.
+3. Remove the `expect(dead_code)` and `expect(unused_imports)` attributes that the new use makes unfulfilled.
+4. Add the operation to the `Operations` column of each applicable row in `docs/limits.md`.
+5. Run `mise run check-binding --write`.
+
+## Reader benchmark and fuzzing
+
+- Benchmark: `cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture`. It reads
+  generated inputs built from corpus documents and prints time and MiB per second.
+- Fuzz: `mise run fuzz` (nightly toolchain and `cargo-fuzz` installed). Keep slow adversarial tests out of the default
+  test run.
+
+## CI (`.github/workflows/ci.yml`)
+
+```mermaid
+graph LR
+    Trigger["push to main, pull_request"] --> Test
+    Trigger --> Lint
+    Test["test: ubuntu + macos, stable + msrv"] --> T1["mise run archive"] --> T2["build --locked"] --> T3["test --locked"] --> T4["mise run check-binding"]
+    Lint["lint: ubuntu"] --> L1["fmt, clippy -D warnings, cargo deny"] --> L2["package contents include the three data files"]
+```
+
+The `msrv` toolchain is read from `rust-version` in `Cargo.toml`. Actions are pinned by commit sha. A daily
+`pin-move-check` run opens an issue when the store has a newer release.
+
+## Change process (OpenSpec)
+
+Changes live in `openspec/changes/<name>/` (`proposal.md`, `design.md`, `tasks.md`, optional delta specs) and move to
+`openspec/changes/archive/` when done. A change that adds no public operation and no binding-local requirement sets
+`skip_specs`, so the main specs stay empty. Validate with `openspec validate --all --strict`.

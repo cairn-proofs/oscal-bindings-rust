@@ -39,3 +39,14 @@ tar -xzf "$OSCAL_SPECS_ARCHIVE" -C "$tmp"
 store="$tmp/$(tar -tzf "$OSCAL_SPECS_ARCHIVE" | sed -n 's#^\([^/][^/]*\)/.*#\1#p' | head -n 1)"
 node "$store/templates/binding/bin/check-binding.mjs" --contract-store "$store" --record openspec/traceability.json
 '''
+
+[tasks.fuzz]
+description = "Fuzz the JSON reader for 300 seconds with the corpus documents as seeds"
+run = '''
+set -eu
+top=$(tar -tzf "$OSCAL_SPECS_ARCHIVE" | sed -n 's#^\([^/][^/]*\)/.*#\1#p' | head -n 1)
+mkdir -p fuzz/corpus/read_json
+tar -xzf "$OSCAL_SPECS_ARCHIVE" -C fuzz/corpus/read_json --strip-components 5 \
+  "$top/corpus/1.2.3/documents/valid" "$top/corpus/1.2.3/documents/invalid"
+cargo +nightly fuzz run --sanitizer none --debug-assertions read_json fuzz/corpus/read_json -- -max_total_time=300
+'''
