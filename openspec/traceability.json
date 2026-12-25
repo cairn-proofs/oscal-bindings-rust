@@ -16,6 +16,33 @@
       "requirements": [
         "VER-009"
       ]
+    },
+    {
+      "name": "oscal_bindings::v1::Category",
+      "requirements": [
+        "ERR-001",
+        "ERR-009"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::Entry",
+      "requirements": [
+        "ERR-017"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::Error",
+      "requirements": [
+        "ERR-001",
+        "ERR-009",
+        "ERR-010"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::Version",
+      "requirements": [
+        "ERR-010"
+      ]
     }
   ],
   "requirements": {
@@ -57,14 +84,14 @@
     "ELV-004": "not-implemented",
     "ELV-005": "not-implemented",
     "ELV-006": "not-implemented",
-    "ERR-001": "not-implemented",
+    "ERR-001": "implemented",
     "ERR-002": "not-implemented",
-    "ERR-009": "not-implemented",
-    "ERR-010": "not-implemented",
+    "ERR-009": "implemented",
+    "ERR-010": "implemented",
     "ERR-011": "not-implemented",
     "ERR-012": "not-implemented",
     "ERR-013": "not-implemented",
-    "ERR-017": "not-implemented",
+    "ERR-017": "implemented",
     "FAC-001": "not-implemented",
     "FAC-003": "not-implemented",
     "FAC-004": "not-implemented",
@@ -199,5 +226,5 @@
     "YML-010": "not-offered",
     "YML-012": "not-offered"
   },
-  "badge": "0.14.0+oscal.1.2.3 | 2% implemented"
+  "badge": "0.14.0+oscal.1.2.3 | 5% implemented"
 }
