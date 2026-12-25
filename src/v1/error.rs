@@ -628,4 +628,79 @@ mod tests {
     fn error_is_one_pointer() {
         assert_eq!(std::mem::size_of::<Error>(), std::mem::size_of::<usize>());
     }
+
+    /// `Error::new` leaves every optional property unset and the entries empty.
+    #[test]
+    fn new_error_has_no_optional_state() {
+        let error = Error::new(Category::NotFound, "catalog is missing");
+        assert_eq!(error.category(), Category::NotFound);
+        assert_eq!(error.message(), "catalog is missing");
+        assert!(error.path().is_none());
+        assert!(error.limit().is_none());
+        assert!(error.version().is_none());
+        assert!(error.entries().is_empty());
+        assert!(!error.entries_incomplete());
+    }
+
+    /// The entries accessor keeps the order and the values of the list.
+    #[test]
+    fn entries_keep_order_and_values() {
+        let entries = vec![
+            Entry::new("$['catalog']", "first failure").with_id("first-id"),
+            Entry::new("$['catalog']['metadata']", "second failure").with_departure("D-002"),
+        ];
+        let error = Error::new(Category::Parse, "two failures").with_entries(entries.clone());
+        assert_eq!(error.entries(), entries.as_slice());
+        assert!(!error.entries_incomplete());
+    }
+
+    /// A complete list replaces an incomplete list and clears its flag.
+    #[test]
+    fn with_entries_replaces_an_incomplete_list_and_marks_it_complete() {
+        let complete = vec![Entry::new("$['catalog']", "complete failure")];
+        let error = Error::new(Category::Parse, "first list")
+            .with_incomplete_entries(
+                vec![Entry::new("$['profile']", "partial failure")],
+                "max-entries",
+            )
+            .with_entries(complete.clone());
+        assert_eq!(error.entries(), complete.as_slice());
+        assert!(!error.entries_incomplete());
+    }
+
+    /// The limit and version properties are available in every category.
+    #[test]
+    fn portable_properties_are_independent_of_every_category() {
+        for category in ALL {
+            let error = Error::new(category, "portable properties")
+                .with_limit("max-bytes")
+                .with_version(Version::new("2.0.0"));
+            assert_eq!(error.category(), category);
+            assert_eq!(error.limit(), Some("max-bytes"));
+            let version = error.version().expect("version property");
+            assert_eq!(version.declared(), "2.0.0");
+            assert_eq!(version.active(), OSCAL_RELEASE);
+        }
+    }
+
+    /// The default `std::error::Error::source` is none for this error.
+    #[test]
+    fn error_source_is_none() {
+        let error = Error::new(Category::Parse, "no source");
+        assert!(std::error::Error::source(&error).is_none());
+    }
+
+    /// A three-byte suffix with an ASCII non-digit is not three digits.
+    #[test]
+    #[should_panic(expected = "departure must be D- and three digits: D-0 1")]
+    fn departure_rejects_an_ascii_non_digit() {
+        Entry::new("$['catalog']", "departure").with_departure("D-0 1");
+    }
+
+    /// The digits are ASCII, even when a non-ASCII encoding has three bytes.
+    #[test]
+    #[should_panic(expected = "departure must be D- and three digits")]
+    fn departure_rejects_non_ascii_digits() {
+        Entry::new("$['catalog']", "departure").with_departure("D-\u{0660}1");
+    }
 }
