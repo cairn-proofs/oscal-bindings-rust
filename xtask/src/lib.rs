@@ -224,9 +224,12 @@ mod tests {
                 .append_data(&mut header, format!("pkg/{path}"), contents.as_slice())
                 .expect("the in-memory tar accepts the entry");
         }
-        let tar_bytes = builder.into_inner().expect("the tar finishes");
+        gzip(&builder.into_inner().expect("the tar finishes"))
+    }
+
+    fn gzip(tar: &[u8]) -> Vec<u8> {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-        io::Write::write_all(&mut encoder, &tar_bytes).expect("the gzip encoder accepts the tar");
+        io::Write::write_all(&mut encoder, tar).expect("the gzip encoder accepts the tar");
         encoder.finish().expect("the gzip stream finishes")
     }
 
@@ -236,7 +239,7 @@ mod tests {
         let archive = Archive::open(&bytes, &sha256_hex(&bytes)).expect("the pin matches");
         assert_eq!(
             archive.version().expect("VERSION is present"),
-            "contents of VERSION\n".trim_end_matches('\n')
+            "contents of VERSION"
         );
         assert_eq!(
             archive.file(VENDORED[0]).expect("the schema is present"),
@@ -270,9 +273,7 @@ mod tests {
                 .expect("the in-memory tar accepts the entry");
         }
         let tar_bytes = builder.into_inner().expect("the tar finishes");
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-        io::Write::write_all(&mut encoder, &tar_bytes).expect("the gzip encoder accepts the tar");
-        let bytes = encoder.finish().expect("the gzip stream finishes");
+        let bytes = gzip(&tar_bytes);
         let error = Archive::open(&bytes, &sha256_hex(&bytes))
             .err()
             .expect("two top directories are invalid");
@@ -349,9 +350,7 @@ mod tests {
             .append_data(&mut header, "pkg/VERSION", contents.as_slice())
             .expect("the in-memory tar accepts the entry");
         let tar_bytes = builder.into_inner().expect("the tar finishes");
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-        io::Write::write_all(&mut encoder, &tar_bytes).expect("the gzip encoder accepts the tar");
-        let bytes = encoder.finish().expect("the gzip stream finishes");
+        let bytes = gzip(&tar_bytes);
         let archive = Archive::open(&bytes, &sha256_hex(&bytes)).expect("the pin matches");
         let messages = mismatches(&archive, |_| Ok(b"contents\n".to_vec()));
         assert_eq!(messages.len(), 3, "{messages:?}");
