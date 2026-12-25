@@ -234,7 +234,14 @@ impl Error {
 
     /// Sets the structured entries, and marks the list complete (PRS-006,
     /// PRS-012).
+    ///
+    /// When the list replaces an incomplete list, the limit that stopped the
+    /// incomplete list no longer applies, so the limit property is removed
+    /// (ERR-010).
     pub(crate) fn with_entries(mut self, entries: Vec<Entry>) -> Error {
+        if self.inner.entries_incomplete {
+            self.inner.limit = None;
+        }
         self.inner.entries = entries;
         self.inner.entries_incomplete = false;
         self
@@ -654,7 +661,8 @@ mod tests {
         assert!(!error.entries_incomplete());
     }
 
-    /// A complete list replaces an incomplete list and clears its flag.
+    /// A complete list replaces an incomplete list and clears its flag and its
+    /// limit (ERR-010). A limit of a complete list stays.
     #[test]
     fn with_entries_replaces_an_incomplete_list_and_marks_it_complete() {
         let complete = vec![Entry::new("$['catalog']", "complete failure")];
@@ -666,6 +674,12 @@ mod tests {
             .with_entries(complete.clone());
         assert_eq!(error.entries(), complete.as_slice());
         assert!(!error.entries_incomplete());
+        assert_eq!(error.limit(), None);
+
+        let limited = Error::new(Category::Parse, "document is over the limit")
+            .with_limit("max-bytes")
+            .with_entries(complete);
+        assert_eq!(limited.limit(), Some("max-bytes"));
     }
 
     /// The limit and version properties are available in every category.
