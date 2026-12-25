@@ -126,7 +126,9 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, and the error model re-exports. |
 | `src/v1/error.rs` | `Category`, `Error`, `Entry`, `Version`. Only crate code builds them. |
 | `src/v1/json.rs`, `json/read.rs`, `json/location.rs` | Crate-private JSON tree, reader and RFC 9535 location rendering. No public operation calls them yet. |
-| `src/v1/json/tests.rs` | Corpus tests, small-stack tests, the `docs/limits.md` test, and the ignored benchmark. |
+| `src/v1/json/canonical.rs` | Crate-private canonical form of `docs/canonical-json.md` of the pinned archive and RFC 8785. |
+| `src/v1/json/tests.rs` | Corpus tests, canonical form tests, small-stack tests, the `docs/limits.md` test, and the ignored benchmark. |
+| `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID version 5, the two namespace constants, and SHA-1. |
 | `src/fuzzing.rs`, `fuzz/` | Fuzz entry point (`--cfg fuzzing` only) and the libFuzzer crate. `fuzz/` is its own workspace. |
 | `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`. |
 | `data/` | Vendored files of the pinned archive. Never edit by hand; `cargo xtask vendor` writes them. |

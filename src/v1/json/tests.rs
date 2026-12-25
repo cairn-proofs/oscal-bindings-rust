@@ -1,5 +1,5 @@
-//! The tests that need the pinned archive, the small-stack tests, the test of
-//! `docs/limits.md`, and the benchmark.
+//! The tests that need the pinned archive, the canonical form tests, the
+//! small-stack tests, the test of `docs/limits.md`, and the benchmark.
 //!
 //! Each archive test opens the pinned archive through
 //! [`xtask::pinned_archive`], which verifies it against `pin.sha256`. A missing
@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use xtask::Archive;
 
 use super::super::{Category, Error};
+use super::canonical::{DATETIME_KEYS, canonical_form};
 use super::read::{DUPLICATE_KEY, INVALID_UTF8, LONE_SURROGATE, UNEXPECTED_END};
 use super::{MAX_DEPTH, MAX_DEPTH_LIMIT, Value, read};
 
@@ -40,6 +41,24 @@ fn corpus_file<'a>(archive: &'a Archive, directory: &str, name: &str) -> &'a [u8
     archive
         .file(&path)
         .unwrap_or_else(|| panic!("the archive has no {path}"))
+}
+
+/// Returns the UTF-8 text of one file of the archive.
+fn archive_text<'a>(archive: &'a Archive, path: &str) -> &'a str {
+    let bytes = archive
+        .file(path)
+        .unwrap_or_else(|| panic!("the archive has no {path}"));
+    std::str::from_utf8(bytes).unwrap_or_else(|error| panic!("{path} is not UTF-8: {error}"))
+}
+
+/// Returns the text of one table cell that holds a backtick span.
+fn backtick_cell(column: &str) -> &str {
+    let cell = column.trim();
+    let cell = cell
+        .strip_prefix('`')
+        .unwrap_or_else(|| panic!("example cell has no leading backtick: {cell}"));
+    cell.strip_suffix('`')
+        .unwrap_or_else(|| panic!("example cell has no trailing backtick: {cell}"))
 }
 
 /// Returns the error of `bytes`, and fails when the input reads.
@@ -91,6 +110,103 @@ fn corpus_documents_read() {
             panic!("{path}: {error}");
         }
     }
+}
+
+/// Each example of `docs/canonical-json.md` normalizes as its table states.
+#[test]
+fn canonical_json_md_examples_normalize() {
+    let archive = pinned_archive();
+    let text = archive_text(&archive, "docs/canonical-json.md");
+    let examples: Vec<(&str, &str)> = text
+        .lines()
+        .skip_while(|line| *line != "Examples:")
+        .skip(1)
+        .skip_while(|line| line.trim().is_empty())
+        .take_while(|line| line.starts_with('|'))
+        .filter(|line| line.starts_with("| `"))
+        .map(|line| {
+            let columns: Vec<&str> = line.split('|').collect();
+            assert_eq!(columns.len(), 4, "example row: {line}");
+            (backtick_cell(columns[1]), backtick_cell(columns[2]))
+        })
+        .collect();
+    assert_eq!(examples.len(), 4, "the document holds four examples");
+
+    for (input, expected) in examples {
+        let value = Value::Object(vec![("date".to_string(), Value::String(input.to_string()))]);
+        assert_eq!(
+            canonical_form(&value).expect("the example has a canonical form"),
+            format!(r#"{{"date":"{expected}"}}"#),
+            "input {input}"
+        );
+    }
+}
+
+/// The datetime names of `docs/canonical-json.md` equal `DATETIME_KEYS` in
+/// order.
+#[test]
+fn canonical_json_md_lists_the_datetime_keys() {
+    let archive = pinned_archive();
+    let text = archive_text(&archive, "docs/canonical-json.md");
+    let after = text
+        .split("one of these names:")
+        .nth(1)
+        .expect("the document names the datetime keys");
+    let end = after
+        .find(". ")
+        .expect("the list of datetime names ends with a period");
+    let names: Vec<&str> = after[..end].split('`').skip(1).step_by(2).collect();
+    assert_eq!(names, DATETIME_KEYS.to_vec());
+}
+
+/// The canonical form of each valid corpus document reads back to the same
+/// canonical form.
+#[test]
+fn corpus_documents_canonicalize() {
+    let archive = pinned_archive();
+    for path in DOCUMENTS {
+        let bytes = archive
+            .file(path)
+            .unwrap_or_else(|| panic!("the archive has no {path}"));
+        let value = read(bytes).unwrap_or_else(|error| panic!("{path}: {error}"));
+        let first = canonical_form(&value).unwrap_or_else(|error| panic!("{path}: {error}"));
+        let reparsed = read(first.as_bytes()).unwrap_or_else(|error| panic!("{path}: {error}"));
+        let second = canonical_form(&reparsed).unwrap_or_else(|error| panic!("{path}: {error}"));
+        assert_eq!(second, first, "{path}");
+    }
+}
+
+/// A tree of the maximum depth canonicalizes on a thread with a 256 KiB stack.
+#[test]
+fn deepest_tree_canonicalizes_on_a_small_stack() {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let arrays = format!("{}{}", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
+            let value = read(arrays.as_bytes()).expect("128 nested arrays read");
+            assert_eq!(
+                canonical_form(&value).expect("128 nested arrays canonicalize"),
+                arrays
+            );
+            drop(value);
+
+            let mut alternating = String::new();
+            for _ in 0..MAX_DEPTH / 2 {
+                alternating.push_str("{\"a\":[");
+            }
+            alternating.push('0');
+            for _ in 0..MAX_DEPTH / 2 {
+                alternating.push_str("]}");
+            }
+            let value = read(alternating.as_bytes()).expect("128 alternating levels read");
+            assert_eq!(
+                canonical_form(&value).expect("128 alternating levels canonicalize"),
+                alternating
+            );
+        })
+        .expect("spawn the small-stack thread")
+        .join()
+        .expect("the small-stack thread finishes");
 }
 
 /// Each invalid corpus document fails with the problem of its rule.

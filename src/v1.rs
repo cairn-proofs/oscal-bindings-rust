@@ -17,6 +17,15 @@ pub use error::{Category, Entry, Error, Version};
 #[cfg_attr(fuzzing, allow(dead_code))]
 pub(crate) mod json;
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the back-matter builder and profile resolution of later issues derive identifiers"
+    )
+)]
+pub(crate) mod uuid;
+
 /// The OSCAL release that this binding was generated from.
 pub const OSCAL_RELEASE: &str = "1.2.3";
 
