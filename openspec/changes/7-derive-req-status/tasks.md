@@ -134,11 +134,11 @@ Decision numbers refer to `design.md` of this change.
   with code 0. Verify that `cargo +1.85 build --workspace --all-targets --locked` exits 0, which
   shows that the new code builds on the minimum supported Rust version. Verify that
   `openspec validate 7-derive-req-status --strict` reports the change as valid.
-- [ ] 5.2 Commit the work of this change. Stage each changed and new file by path, and leave each
+- [x] 5.2 Commit the work of this change. Stage each changed and new file by path, and leave each
   path below `.kiro/` unstaged. Do not use `--no-verify`. Push the current branch to `origin`, and
   open a pull request against `main` with `gh pr create`, with the title of issue 7 and a body that
   starts with `Closes #7. Part of #1.` When the branch already has an open pull request, use it.
   Verify that `GH_PAGER=cat gh pr view --json number,state,headRefName < /dev/null` shows the state
   `OPEN` and the current branch.
-- [ ] 5.3 Wait for the CI run of the pull request with `gh pr checks --watch`. Verify that the check
+- [x] 5.3 Wait for the CI run of the pull request with `gh pr checks --watch`. Verify that the check
   `surface` passes. When a check of this change fails, fix the cause, commit, push, and wait again.
