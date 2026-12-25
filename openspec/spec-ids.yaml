@@ -4,7 +4,10 @@
 # Update this file in the commit that syncs or archives a change into the main specs.
 
 # One entry for each capability in openspec/specs/: prefix -> { capability, next }.
-prefixes: {}
+prefixes:
+  CRL:
+    capability: crate-layout
+    next: 5
 
 # One entry for each retired identifier: id, reason and, for a relocation, replaced_by.
 retired: []
