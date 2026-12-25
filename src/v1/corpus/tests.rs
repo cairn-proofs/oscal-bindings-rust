@@ -5,6 +5,9 @@
 //! [`xtask::pinned_archive`], which verifies it against `pin.sha256`. A missing
 //! archive is a failure, never a skip.
 
+use std::panic::{self, AssertUnwindSafe};
+use std::process::{Command, Output};
+
 use super::*;
 
 /// Reads one JSON value from a literal text.
@@ -33,6 +36,54 @@ fn expected_failure(id: &str, reason: &str, line: usize) -> ExpectedFailure {
         reason: reason.to_string(),
         line,
     }
+}
+
+/// Returns the text of a panic payload.
+fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(message) = payload.downcast_ref::<String>() {
+        return message.clone();
+    }
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        return (*message).to_string();
+    }
+    "non-string panic".to_string()
+}
+
+/// Returns an empty temporary directory that is unique to this test process
+/// and name. The caller removes it.
+fn temp_dir(name: &str) -> PathBuf {
+    let path = env::temp_dir().join(format!(
+        "oscal-bindings-corpus-{}-{name}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&path);
+    fs::create_dir_all(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    path
+}
+
+/// Runs the ignored child entry point with `OSCAL_CORPUS_CASES=filter`.
+fn run_corpus_child(filter: &str) -> Output {
+    let executable = env::current_exe().unwrap_or_else(|error| panic!("test binary: {error}"));
+    Command::new(executable)
+        .args([
+            "v1::corpus::tests::corpus_filter_child",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env("OSCAL_CORPUS_CASES", filter)
+        .output()
+        .unwrap_or_else(|error| panic!("corpus child process: {error}"))
+}
+
+/// Returns the standard output of a finished process.
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// Returns the standard error of a finished process.
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
 /// Each rule of the selection gives its cause.
@@ -275,5 +326,376 @@ fn reconcile_applies_each_rule() {
 /// `OSCAL_CORPUS_CASES` does neither.
 #[test]
 fn corpus_matches_the_record() {
+    run_corpus();
+}
+
+#[test]
+fn select_accepts_absent_input_form_and_known_fields() {
+    let adapters = [(
+        "parse",
+        adapter(&["bytes"], &["expected", "expected-category"]),
+    )];
+    let value = parse_value(
+        r#"{"id":"parse/x","operation":"parse","expected":"expected/x","expected-category":"parse-error"}"#,
+    );
+    let case = Case::new(&value).unwrap();
+    let selected = select(&case, false, &adapters).unwrap();
+    assert!(std::ptr::eq(selected, &adapters[0].1));
+}
+
+#[test]
+fn select_applies_the_first_matching_rule() {
+    let value = parse_value(
+        r#"{"id":"x/y","operation":"unknown-op","input-form":"file","yaml":true,"expected-bogus":1}"#,
+    );
+    let case = Case::new(&value).unwrap();
+    assert_eq!(
+        select(&case, false, &[]).unwrap_err(),
+        "the binding offers no YAML"
+    );
+
+    let value = parse_value(r#"{"id":"x/y","operation":"unknown-op","yaml":false}"#);
+    let case = Case::new(&value).unwrap();
+    assert_eq!(
+        select(&case, true, &[]).unwrap_err(),
+        "the binding offers YAML"
+    );
+
+    let value = parse_value(
+        r#"{"id":"x/y","operation":"unknown-op","input-form":"file","expected-bogus":1}"#,
+    );
+    let case = Case::new(&value).unwrap();
+    assert_eq!(
+        select(&case, false, &[]).unwrap_err(),
+        "unknown operation unknown-op"
+    );
+
+    let value = parse_value(
+        r#"{"id":"parse/x","operation":"parse","input-form":"file","expected-bogus":1}"#,
+    );
+    let case = Case::new(&value).unwrap();
+    assert_eq!(
+        select(&case, false, &[]).unwrap_err(),
+        "unknown input-form file"
+    );
+
+    let value =
+        parse_value(r#"{"id":"parse/x","operation":"parse","expected-z":1,"expected-a":2}"#);
+    let case = Case::new(&value).unwrap();
+    assert_eq!(
+        select(&case, false, &[]).unwrap_err(),
+        "unknown field expected-z"
+    );
+
+    let adapters = [("parse", adapter(&["path"], &[]))];
+    let value = parse_value(
+        r#"{"id":"parse/x","operation":"parse","input-form":"bytes","expected-category":"parse-error"}"#,
+    );
+    let case = Case::new(&value).unwrap();
+    assert_eq!(
+        select(&case, false, &adapters).unwrap_err(),
+        "the adapter of parse does not support input-form bytes"
+    );
+
+    let adapters = [("parse", adapter(&["bytes"], &["expected-valid"]))];
+    let value = parse_value(
+        r#"{"id":"parse/x","operation":"parse","input-form":"bytes","expected-uuid":"u","expected-valid":true}"#,
+    );
+    let case = Case::new(&value).unwrap();
+    assert_eq!(
+        select(&case, false, &adapters).unwrap_err(),
+        "the adapter of parse does not support expected-uuid"
+    );
+}
+
+#[test]
+fn expected_failures_parse_trims_and_collects_problems() {
+    let parsed = parse_expected_failures("# comment\r\nparse/x   accepted defect  \r\n").unwrap();
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].id, "parse/x");
+    assert_eq!(parsed[0].reason, "accepted defect");
+    assert_eq!(parsed[0].line, 2);
+
+    let problems =
+        parse_expected_failures("one\n two   \nthree  reason\nthree again\n").unwrap_err();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert!(problems[0].contains("line 1"), "{}", problems[0]);
+    assert!(problems[1].contains("line 2"), "{}", problems[1]);
+    assert!(
+        problems[2].contains("line 4") && problems[2].contains("first on line 3"),
+        "{}",
+        problems[2]
+    );
+}
+
+#[test]
+fn load_expected_failures_treats_a_missing_file_as_empty() {
+    let root = temp_dir("expected-failures");
+    let missing = root.join("missing.txt");
+    assert!(load_expected_failures(&missing).is_empty());
+
+    let present = root.join("expected-failures.txt");
+    fs::write(&present, "parse/x accepted defect\n")
+        .expect("the expected-failures file is written");
+    let failures = load_expected_failures(&present);
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].id, "parse/x");
+    assert_eq!(failures[0].reason, "accepted defect");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn failure_message_lists_problems_then_missing_lines() {
+    let reconciliation = Reconciliation {
+        problems: vec!["first problem".to_string(), "second problem".to_string()],
+        missing: vec![
+            "parse/a not run: no adapter for parse".to_string(),
+            "parse/b not run: no adapter for parse".to_string(),
+        ],
+        ..Reconciliation::default()
+    };
+    assert_eq!(
+        reconciliation.failure_message(),
+        "first problem\nsecond problem\nadd these lines to conformance/expected-failures.txt:\nparse/a not run: no adapter for parse\nparse/b not run: no adapter for parse"
+    );
+
+    let reconciliation = Reconciliation {
+        problems: vec!["first problem".to_string()],
+        ..Reconciliation::default()
+    };
+    assert_eq!(reconciliation.failure_message(), "first problem");
+
+    let reconciliation = Reconciliation {
+        missing: vec!["parse/a not run: no adapter for parse".to_string()],
+        ..Reconciliation::default()
+    };
+    assert_eq!(
+        reconciliation.failure_message(),
+        "add these lines to conformance/expected-failures.txt:\nparse/a not run: no adapter for parse"
+    );
+}
+
+#[test]
+fn offers_yaml_reads_the_record_status() {
+    let record_path = Path::new("/repo/openspec/traceability.json");
+    for (status, expected) in [("not-offered", false), ("implemented", true)] {
+        let record = parse_value(&format!(r#"{{"requirements":{{"YML-002":"{status}"}}}}"#));
+        assert_eq!(offers_yaml(&record, record_path), expected);
+    }
+
+    for text in [
+        r#"{}"#,
+        r#"{"requirements":{}}"#,
+        r#"{"requirements":{"YML-002":1}}"#,
+    ] {
+        let record = parse_value(text);
+        let payload = panic::catch_unwind(AssertUnwindSafe(|| offers_yaml(&record, record_path)))
+            .unwrap_err();
+        let message = panic_message(payload);
+        assert!(
+            message.contains("openspec/traceability.json") && message.contains("YML-002"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn read_cases_validates_the_index_and_unique_ids() {
+    let path = format!("corpus/{OSCAL_RELEASE}/cases.json");
+    let index = parse_value(&format!(
+        r#"{{"oscal-release":"{OSCAL_RELEASE}","cases":[{{"id":"parse/a","operation":"parse"}},{{"id":"parse/b","operation":"parse"}}]}}"#
+    ));
+    let cases = read_cases(&index, &path);
+    assert_eq!(cases.len(), 2);
+    assert_eq!(cases[0].id, "parse/a");
+    assert_eq!(cases[1].id, "parse/b");
+
+    let bad_indexes = [
+        ("[]".to_string(), "is not an object".to_string()),
+        ("{}".to_string(), "has no string oscal-release".to_string()),
+        (
+            r#"{"oscal-release":"0.0.0","cases":[]}"#.to_string(),
+            format!("has oscal-release 0.0.0, expected {OSCAL_RELEASE}"),
+        ),
+        (
+            format!(r#"{{"oscal-release":"{OSCAL_RELEASE}"}}"#),
+            "has no array cases".to_string(),
+        ),
+        (
+            format!(r#"{{"oscal-release":"{OSCAL_RELEASE}","cases":[1]}}"#),
+            "a case is not an object".to_string(),
+        ),
+        (
+            format!(
+                r#"{{"oscal-release":"{OSCAL_RELEASE}","cases":[{{"id":"parse/x","operation":"parse"}},{{"id":"parse/x","operation":"parse"}}]}}"#
+            ),
+            "two cases have the id parse/x".to_string(),
+        ),
+    ];
+    for (text, wanted) in bad_indexes {
+        let index = parse_value(&text);
+        let payload =
+            panic::catch_unwind(AssertUnwindSafe(|| read_cases(&index, &path))).unwrap_err();
+        let message = panic_message(payload);
+        assert!(message.starts_with(&path), "{message}");
+        assert!(message.contains(&wanted), "{message}");
+    }
+}
+
+#[test]
+fn read_record_accepts_json_and_names_a_bad_record() {
+    let root = temp_dir("read-record");
+    let directory = root.join("openspec");
+    fs::create_dir_all(&directory).expect("the record directory is created");
+    let record_path = directory.join("traceability.json");
+
+    fs::write(&record_path, r#"{"pin":{}}"#).expect("the record is written");
+    let (actual_path, value) = read_record(&root);
+    assert_eq!(actual_path, record_path);
+    assert!(matches!(value, Value::Object(_)));
+
+    fs::write(&record_path, "{").expect("the bad record is written");
+    let payload = panic::catch_unwind(AssertUnwindSafe(|| read_record(&root))).unwrap_err();
+    let message = panic_message(payload);
+    assert!(
+        message.starts_with(&format!("{}: ", record_path.display())),
+        "{message}"
+    );
+
+    fs::remove_file(&record_path).expect("the record is removed");
+    let payload = panic::catch_unwind(AssertUnwindSafe(|| read_record(&root))).unwrap_err();
+    let message = panic_message(payload);
+    assert!(
+        message.starts_with(&format!("{} cannot be read: ", record_path.display())),
+        "{message}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn write_results_writes_canonical_json_in_case_order() {
+    let root = temp_dir("write-results");
+    let reconciliation = Reconciliation {
+        expected: vec!["parse/b".to_string(), "parse/a".to_string()],
+        failed: vec!["build/x".to_string()],
+        ..Reconciliation::default()
+    };
+    write_results(&root, &reconciliation);
+    let text = fs::read_to_string(root.join(RESULTS)).expect("the results file is read");
+    assert_eq!(
+        text,
+        "{\"expected\":[\"parse/b\",\"parse/a\"],\"failed\":[\"build/x\"]}\n"
+    );
+
+    let blocked = temp_dir("write-results-blocked");
+    fs::write(blocked.join("target"), b"not a directory").expect("the blocking file is written");
+    let payload = panic::catch_unwind(AssertUnwindSafe(|| {
+        write_results(&blocked, &reconciliation)
+    }))
+    .unwrap_err();
+    let message = panic_message(payload);
+    assert!(
+        message.contains(&blocked.join("target").display().to_string())
+            && message.contains("cannot be created"),
+        "{message}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&blocked);
+}
+
+#[test]
+fn compare_record_accepts_member_order_and_reports_drift() {
+    let root = temp_dir("compare-record");
+    let reconciliation = Reconciliation {
+        expected: vec!["parse/a".to_string(), "parse/b".to_string()],
+        ..Reconciliation::default()
+    };
+    let record =
+        parse_value(r#"{"corpus":{"failed":[],"expected":["parse/a","parse/b"],"cases":2}}"#);
+    compare_record(&root, &record, 2, &reconciliation);
+
+    let reordered =
+        parse_value(r#"{"corpus":{"cases":2,"expected":["parse/b","parse/a"],"failed":[]}}"#);
+    let payload = panic::catch_unwind(AssertUnwindSafe(|| {
+        compare_record(&root, &reordered, 2, &reconciliation)
+    }))
+    .unwrap_err();
+    let message = panic_message(payload);
+    assert!(message.contains("is out of date"), "{message}");
+    assert!(
+        message.contains(r#"record: {"cases":2,"expected":["parse/b","parse/a"],"failed":[]}"#),
+        "{message}"
+    );
+    assert!(
+        message.contains(r#"run: {"cases":2,"expected":["parse/a","parse/b"],"failed":[]}"#),
+        "{message}"
+    );
+
+    let wrong_count =
+        parse_value(r#"{"corpus":{"cases":3,"expected":["parse/a","parse/b"],"failed":[]}}"#);
+    let payload = panic::catch_unwind(AssertUnwindSafe(|| {
+        compare_record(&root, &wrong_count, 2, &reconciliation)
+    }))
+    .unwrap_err();
+    let message = panic_message(payload);
+    assert!(message.contains("is out of date"), "{message}");
+    assert!(message.contains(r#"record: {"cases":3,"#), "{message}");
+
+    let missing = parse_value("{}");
+    let payload = panic::catch_unwind(AssertUnwindSafe(|| {
+        compare_record(&root, &missing, 2, &reconciliation)
+    }))
+    .unwrap_err();
+    let message = panic_message(payload);
+    assert!(message.contains("\nrecord: missing\nrun: "), "{message}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn corpus_filtered_run_skips_the_record() {
+    let output = run_corpus_child("parse-file/");
+    assert!(
+        output.status.success(),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let stdout = stdout(&output);
+    assert!(
+        stdout.contains(
+            "corpus: 2 cases, 0 passed, 0 failed, 2 expected failures, 2 not run (filter parse-file/)"
+        ),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn corpus_filter_without_a_match_fails() {
+    let output = run_corpus_child("no-such-case");
+    assert_eq!(
+        output.status.code(),
+        Some(101),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let stderr = stderr(&output);
+    assert!(
+        stderr.contains("no case id starts with no-such-case"),
+        "{stderr}"
+    );
+}
+
+/// The entry point of a corpus run in a child process.
+///
+/// The parent tests set `OSCAL_CORPUS_CASES` only in the child, so the filter
+/// cannot race another test that reads the environment of this process.
+#[test]
+#[ignore = "run as a child process by the filter tests"]
+fn corpus_filter_child() {
     run_corpus();
 }
