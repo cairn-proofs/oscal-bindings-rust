@@ -116,5 +116,41 @@ This section applies when this binding has `openspec/spec-ids.yaml`.
 
 ## Binding notes
 
-1. This binding is in Rust. The code is not written yet: the repository holds the contract store scaffolding only.
-2. `DEVELOPING.md` states the tools and the spec pin. Run `mise run archive` before the first commit in a clone.
+This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the spec pin. Detailed documentation is in
+`.agents/summary/`; read `.agents/summary/index.md` first.
+
+### Where code lives
+
+| Path | Role |
+|---|---|
+| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, and the error model re-exports. |
+| `src/v1/error.rs` | `Category`, `Error`, `Entry`, `Version`. Only crate code builds them. |
+| `src/v1/json.rs`, `json/read.rs`, `json/location.rs` | Crate-private JSON tree, reader and RFC 9535 location rendering. No public operation calls them yet. |
+| `src/v1/json/tests.rs` | Corpus tests, small-stack tests, the `docs/limits.md` test, and the ignored benchmark. |
+| `src/fuzzing.rs`, `fuzz/` | Fuzz entry point (`--cfg fuzzing` only) and the libFuzzer crate. `fuzz/` is its own workspace. |
+| `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`. |
+| `data/` | Vendored files of the pinned archive. Never edit by hand; `cargo xtask vendor` writes them. |
+| `openspec/traceability.json`, `docs/conformance.md` | Record and its report. The checker with `--write` refreshes `badge` and the report. |
+| `docs/limits.md` | Every documented limit. A limit that is not in this table does not exist. |
+
+### Repo-specific rules
+
+1. Tests that need the pinned archive fail when `OSCAL_SPECS_ARCHIVE` is missing and never skip. Run
+   `mise run archive` in each clone and worktree, and run commands in a shell that loads the mise environment.
+2. The reader keeps open containers on the heap and does not recurse. Keep it that way. The depth limit protects
+   `Value::visit` and the drop of a tree, which do recurse.
+3. Code that no public operation uses yet has `expect(dead_code)` or `expect(unused_imports)` attributes (`v1.rs`,
+   `json.rs`, `error.rs`). The first public use makes the attribute unfulfilled, and `-D warnings` then fails. Remove the
+   attribute in the same change.
+4. A new public operation needs an `operations` entry in `openspec/traceability.json` and, for a limit it uses, a row
+   update in `docs/limits.md`.
+5. `.githooks/pre-commit` needs `core.hooksPath` set to `.githooks`, `node`, `openspec`, and `OSCAL_SPECS_ARCHIVE`.
+6. The pin move is described in `DEVELOPING.md`. This binding runs the install script without `--openspec` and sets the
+   store id in `openspec/config.yaml` by hand.
+
+## Custom Instructions
+<!-- This section is for human and agent-maintained operational knowledge.
+     Add repo-specific conventions, gotchas, and workflow rules here.
+     This section is preserved exactly as-is when re-running codebase-summary. -->
+
+1. Run `mise run archive` before the first commit in a clone.
