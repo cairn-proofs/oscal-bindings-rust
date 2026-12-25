@@ -10,7 +10,10 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use xtask::pinned_archive;
+use flate2::Compression;
+use flate2::write::GzEncoder;
+use sha2::{Digest, Sha256};
+use xtask::{Archive, pinned_archive};
 
 /// The repository root, which holds `openspec/`.
 fn repo_root() -> &'static Path {
@@ -59,4 +62,57 @@ fn binding_checker_passes() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// Appends one entry to an in-memory tar archive.
+fn append(builder: &mut tar::Builder<Vec<u8>>, path: &str, contents: &[u8], kind: tar::EntryType) {
+    let mut header = tar::Header::new_gnu();
+    header.set_entry_type(kind);
+    header.set_size(contents.len() as u64);
+    header.set_mode(0o644);
+    header.set_cksum();
+    builder
+        .append_data(&mut header, path, contents)
+        .expect("the in-memory tar accepts the entry");
+}
+
+/// Appends one entry whose path bypasses the `..` check of `append_data`.
+fn append_raw_path(builder: &mut tar::Builder<Vec<u8>>, path: &str, contents: &[u8]) {
+    let mut header = tar::Header::new_gnu();
+    header.set_entry_type(tar::EntryType::Regular);
+    header.set_size(contents.len() as u64);
+    header.set_mode(0o644);
+    let bytes = header.as_mut_bytes();
+    bytes[..path.len()].copy_from_slice(path.as_bytes());
+    header.set_cksum();
+    builder
+        .append(&header, contents)
+        .expect("the in-memory tar accepts the entry");
+}
+
+/// Archive paths stay below the store: `..` components are dropped, and a
+/// symbolic link is not materialized. This is the safety of the extraction in
+/// `binding_checker_passes`.
+#[test]
+fn archive_paths_stay_below_the_store() {
+    let mut builder = tar::Builder::new(Vec::new());
+    append(
+        &mut builder,
+        "pkg/normal.txt",
+        b"normal",
+        tar::EntryType::Regular,
+    );
+    append_raw_path(&mut builder, "pkg/../../escape.txt", b"escape");
+    append(&mut builder, "pkg/dir", b"", tar::EntryType::Directory);
+    append(&mut builder, "pkg/link", b"", tar::EntryType::Symlink);
+    let tar_bytes = builder.into_inner().expect("the tar finishes");
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    std::io::Write::write_all(&mut encoder, &tar_bytes).expect("the gzip encoder accepts the tar");
+    let bytes = encoder.finish().expect("the gzip stream finishes");
+    let digest = Sha256::digest(&bytes);
+    let sha256: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+
+    let archive = Archive::open(&bytes, &sha256).expect("the archive opens");
+    let paths: Vec<&str> = archive.files().map(|(path, _)| path).collect();
+    assert_eq!(paths, vec!["escape.txt", "normal.txt"]);
 }

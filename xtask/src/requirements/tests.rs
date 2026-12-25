@@ -260,6 +260,8 @@ fn write_requirements_keeps_the_other_members() {
 "#;
     let text = write_requirements(record, &statuses).expect("the record is an object");
     assert_eq!(text, expected);
+    let again = write_requirements(&text, &statuses).expect("the second write succeeds");
+    assert_eq!(again, text, "a second write must change no byte");
 }
 
 /// The repository root, which holds `openspec/`.
@@ -277,6 +279,33 @@ fn evidence() -> Evidence {
 /// Reads the text of the traceability record.
 fn record_text() -> String {
     fs::read_to_string(repo_root().join(crate::RECORD)).expect("the record is read")
+}
+
+/// Creates a temporary repository with the source directories and a copy of
+/// the record. The caller adds the files of its case.
+fn temp_repo(name: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "oscal-bindings-requirements-{name}-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&root);
+    for directory in [
+        "src",
+        "tests",
+        "xtask/src",
+        "xtask/tests",
+        "openspec",
+        "conformance",
+    ] {
+        fs::create_dir_all(root.join(directory)).expect("the temporary directory is created");
+    }
+    fs::write(root.join(crate::RECORD), record_text()).expect("the record is written");
+    root
+}
+
+/// Reads the list of requirements that the binding does not offer.
+fn not_offered_text() -> String {
+    fs::read_to_string(repo_root().join(NOT_OFFERED)).expect("the list is read")
 }
 
 /// Parses the traceability record.
@@ -414,4 +443,114 @@ fn yml_001_01_binding_without_yaml_offers_no_yaml_requirement() {
         Some(Status::Implemented),
         "YML-001 is not implemented"
     );
+}
+
+/// An ignored test whose name cites an identifier fails: CI does not run it,
+/// so it proves nothing.
+#[test]
+fn ignored_test_name_citation_fails() {
+    let index = index(&[("ERR-001", "error-model", false)], &[]);
+    let source = "#[test]\n#[ignore]\nfn err_001_ignored_case() {}\n";
+    let (tests, failures) = scan_text(source, &index);
+    assert!(tests.is_empty(), "{tests:?}");
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("err_001_ignored_case"), "{failures:?}");
+    assert!(failures[0].contains("ERR-001"), "{failures:?}");
+}
+
+/// The index parser rejects a missing array, a missing member, a malformed
+/// identifier and a duplicate identifier.
+#[test]
+fn index_rejects_malformed_entries() {
+    let cases: &[(&str, &str)] = &[
+        ("{", "is not JSON"),
+        ("{}", "has no requirements array"),
+        (r#"{"requirements":{}}"#, "has no requirements array"),
+        (r#"{"requirements":[{}]}"#, "has no string id"),
+        (
+            r#"{"requirements":[{"id":"ERR-001"}]}"#,
+            "has no string capability",
+        ),
+        (
+            r#"{"requirements":[{"id":"err-001","capability":"error-model"}]}"#,
+            "is not a requirement identifier",
+        ),
+        (
+            r#"{"requirements":[{"id":"ERR-001","capability":"error-model"},{"id":"ERR-001","capability":"error-model"}]}"#,
+            "occurs twice",
+        ),
+    ];
+    for (json, expected) in cases {
+        let error = Index::from_json(json).expect_err("the index is invalid");
+        assert!(error.contains(expected), "{json}: {error}");
+    }
+}
+
+/// A scenario resolves only in the spec of the capability of its requirement.
+#[test]
+fn scenario_in_another_capability_fails() {
+    let index = index(
+        &[
+            ("ERR-001", "error-model", false),
+            ("VER-001", "schema-versioning", false),
+        ],
+        &[(
+            "schema-versioning",
+            "#### Scenario: ERR-001.01 Wrong home\n",
+        )],
+    );
+    let source = "/// spec: ERR-001.01\n#[test]\nfn scenario_from_another_capability() {}\n";
+    let (_, failures) = scan_text(source, &index);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("ERR-001.01"), "{failures:?}");
+    assert!(
+        failures[0].contains("is not in the pinned archive"),
+        "{failures:?}"
+    );
+}
+
+/// A record that is not JSON or not an object gives no text.
+#[test]
+fn write_requirements_rejects_bad_records() {
+    let error = write_requirements("{not json", &[]).expect_err("the record is not JSON");
+    assert!(error.contains("not JSON"), "{error}");
+    let error = write_requirements("[]", &[]).expect_err("the record is not an object");
+    assert!(error.contains("not an object"), "{error}");
+}
+
+/// A `.rs` file that is not UTF-8 is a failure that names the file.
+#[test]
+fn non_utf8_source_file_fails_the_scan() {
+    let root = temp_repo("non-utf8");
+    fs::write(root.join("src/bad.rs"), [0xff, 0xfe]).expect("the source is written");
+    fs::write(root.join(NOT_OFFERED), not_offered_text()).expect("the list is written");
+    let failures = collect(&root).expect_err("the source is not UTF-8");
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("src/bad.rs"), "{failures:?}");
+    assert!(failures[0].contains("cannot be read"), "{failures:?}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// A missing list is a failure, and the command writes no record.
+#[test]
+fn missing_not_offered_list_fails_and_writes_nothing() {
+    let root = temp_repo("missing-list");
+    let before = fs::read(root.join(crate::RECORD)).expect("the record is read");
+    let error = write_record(&root).expect_err("the list is missing");
+    assert!(error.contains(NOT_OFFERED), "{error}");
+    assert!(error.contains("cannot be read"), "{error}");
+    let after = fs::read(root.join(crate::RECORD)).expect("the record is read");
+    assert_eq!(before, after, "a failed derivation must write no record");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// A line whose reason is only white space fails.
+#[test]
+fn not_offered_list_rejects_an_empty_reason() {
+    let index = index(&[("CLI-001", "command-line-validator", true)], &[]);
+    let (listed, failures) = parse_not_offered("CLI-001   \n", &index, &[]);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("CLI-001"), "{failures:?}");
+    assert!(failures[0].contains("has no reason"), "{failures:?}");
+    assert!(listed.contains("CLI-001"), "{listed:?}");
 }

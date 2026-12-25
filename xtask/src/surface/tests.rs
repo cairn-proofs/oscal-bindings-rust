@@ -214,4 +214,80 @@ fn entry_names_reads_the_operations_member() {
     assert!(error.contains("operations"), "{error}");
     let error = operations(r#"{"operations":[{}]}"#).expect_err("the name is missing");
     assert!(error.contains("name"), "{error}");
+    let error = operations("{not json").expect_err("the record is not JSON");
+    assert!(error.contains("not JSON"), "{error}");
+    let error = operations(r#"{"operations":[7]}"#).expect_err("the entry is not an object");
+    assert!(error.contains("not an object"), "{error}");
+}
+
+/// An entry covers the item that it names and the items below it, but not an
+/// item whose path only shares the text of the name.
+#[test]
+fn entry_covers_only_whole_path_segments() {
+    let listing = "\
+pub struct oscal_bindings::v1::Error
+pub struct oscal_bindings::v1::ErrorExtra
+";
+    let failures = check(listing, &record(&["oscal_bindings::v1::Error"]))
+        .expect_err("ErrorExtra is not covered");
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("oscal_bindings::v1::ErrorExtra"),
+        "{failures:?}"
+    );
+}
+
+/// An entry name must be the path of a non-module, non-implementation item.
+#[test]
+fn entry_of_a_module_or_implementation_fails() {
+    let failures = check(
+        "pub mod oscal_bindings::v1\n",
+        &record(&["oscal_bindings::v1"]),
+    )
+    .expect_err("a module is not an operation item");
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("oscal_bindings::v1"), "{failures:?}");
+    assert!(failures[0].contains("not a public item"), "{failures:?}");
+
+    let failures = check(
+        "impl oscal_bindings::v1::Error\n",
+        &record(&["oscal_bindings::v1::Error"]),
+    )
+    .expect_err("an implementation is not an operation item");
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("oscal_bindings::v1::Error"),
+        "{failures:?}"
+    );
+}
+
+/// A module outside `oscal_bindings::v1` fails.
+#[test]
+fn module_outside_v1_fails() {
+    let failures = check("pub mod oscal_bindings::other\n", &record(&[]))
+        .expect_err("the module is outside v1");
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("oscal_bindings::other"),
+        "{failures:?}"
+    );
+    assert!(failures[0].contains("module is outside"), "{failures:?}");
+}
+
+/// A crate path must be a complete identifier, not a substring of a longer
+/// name or a path below another crate.
+#[test]
+fn crate_path_must_be_a_complete_identifier() {
+    for line in [
+        "pub fn xoscal_bindings::v1::parse()\n",
+        "pub fn oscal_bindings_extra::v1::parse()\n",
+        "pub fn other::oscal_bindings::v1::parse()\n",
+    ] {
+        let failures = check(line, &record(&[])).expect_err("the line has no crate path");
+        assert_eq!(failures.len(), 1, "{line}: {failures:?}");
+        assert!(
+            failures[0].contains("no crate path"),
+            "{line}: {failures:?}"
+        );
+    }
 }

@@ -130,6 +130,21 @@ fn surface_with_a_missing_listing_exits_1_and_names_the_path() {
     assert!(error.contains("cannot be read"), "{error}");
 }
 
+/// `surface` with an extra argument prints the usage and exits 2.
+#[test]
+fn surface_with_an_extra_argument_prints_usage_and_exits_2() {
+    let output = xtask()
+        .args(["surface", "one", "two"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("usage: cargo xtask vendor"),
+        "{}",
+        stderr(&output)
+    );
+}
+
 #[test]
 fn vendor_without_an_archive_env_exits_1_and_names_the_variable() {
     let output = xtask()

@@ -129,7 +129,7 @@ Decision numbers refer to `design.md` of this change.
 
 ## 5. Integration checks
 
-- [ ] 5.1 Verify that `cargo fmt --all --check`,
+- [x] 5.1 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo deny check` each exit
   with code 0. Verify that `cargo +1.85 build --workspace --all-targets --locked` exits 0, which
   shows that the new code builds on the minimum supported Rust version. Verify that
