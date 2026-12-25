@@ -56,7 +56,8 @@ fn push_literal(output: &mut String, character: char) {
     } else {
         // The write cannot fail: a String grows, and fmt writes its text.
         use std::fmt::Write;
-        write!(output, "\\x{{{:X}}}", character as u32).expect("writing to a String cannot fail");
+        write!(output, "\\x{{{:X}}}", u32::from(character))
+            .expect("writing to a String cannot fail");
     }
 }
 
@@ -362,14 +363,7 @@ fn class(
         if index < chars.len() && chars[index].1 == '-' {
             let hyphen = chars[index].0;
             match chars.get(index + 1).map(|&(_, character)| character) {
-                None => {
-                    output.push_str(&item.text);
-                    push_literal(&mut output, '-');
-                    index += 1;
-                    first = false;
-                    continue;
-                }
-                Some(']') => {
+                None | Some(']') => {
                     output.push_str(&item.text);
                     push_literal(&mut output, '-');
                     index += 1;
