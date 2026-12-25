@@ -66,5 +66,5 @@ Decision numbers refer to `design.md`.
   `cargo +1.85 test -p oscal-bindings --lib --locked v1::json` passes. Verify that
   `cargo tree -p oscal-bindings -e normal --depth 1` prints only the line of `oscal-bindings`, so
   the library has no dependency and no `serde_json` in the parse path.
-- [ ] 5.3 Verify that `mise run check-binding` prints `binding check: ok`, and that
+- [x] 5.3 Verify that `mise run check-binding` prints `binding check: ok`, and that
   `git diff --exit-code openspec/traceability.json docs/conformance.md` exits 0 (decision 13).

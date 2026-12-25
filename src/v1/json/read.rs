@@ -668,6 +668,39 @@ mod tests {
         }
     }
 
+    /// Checks the documented shape and full message of a non-depth parse
+    /// error (decision 7).
+    fn assert_parse_failure(input: &[u8], problem: &str, offset: usize, location: &str) {
+        let error = parse_error_of(input);
+        assert_eq!(error.category(), Category::Parse, "{input:?}");
+        assert_eq!(error.limit(), None, "{input:?}");
+        assert!(error.path().is_none(), "{input:?}");
+        assert!(error.version().is_none(), "{input:?}");
+        assert!(error.entries().is_empty(), "{input:?}");
+        assert!(!error.entries_incomplete(), "{input:?}");
+        assert_eq!(
+            error.message(),
+            format!("{problem}: byte {offset}, location {location}"),
+            "{input:?}"
+        );
+    }
+
+    /// Checks the documented shape and full message of the depth error
+    /// (PRS-010.02 and decision 7).
+    fn assert_depth_failure(input: &[u8], offset: usize, location: &str) {
+        let error = parse_error_of(input);
+        assert_eq!(error.category(), Category::Parse);
+        assert_eq!(error.limit(), Some(MAX_DEPTH_LIMIT));
+        assert!(error.path().is_none());
+        assert!(error.version().is_none());
+        assert!(error.entries().is_empty());
+        assert!(!error.entries_incomplete());
+        assert_eq!(
+            error.message(),
+            format!("{}: byte {offset}, location {location}", depth_problem())
+        );
+    }
+
     /// Reads `null`, both booleans, a number and a string, with each kind of
     /// JSON white space around them.
     #[test]
@@ -1063,6 +1096,149 @@ mod tests {
         assert_eq!(
             error.message(),
             format!("{UNEXPECTED_END}: byte 3, location $")
+        );
+    }
+
+    /// The empty array and empty object success paths keep their types.
+    #[test]
+    fn reads_empty_containers() {
+        match read(b" \t[ ]\r\n").expect("an empty array reads") {
+            Value::Array(items) => assert!(items.is_empty()),
+            other => panic!("expected an array, got {other:?}"),
+        }
+        match read(b"\n{\t}\r").expect("an empty object reads") {
+            Value::Object(members) => assert!(members.is_empty()),
+            other => panic!("expected an object, got {other:?}"),
+        }
+    }
+
+    /// Each JSON escape decodes to its character, including the short escapes,
+    /// the escaped solidus, and non-surrogate `\u` escapes.
+    #[test]
+    fn decodes_each_json_escape() {
+        let input = br#""\"\\\/\b\f\n\r\t\u0041\u00e9\u0000\u001f""#;
+        match read(input).expect("all JSON escapes read") {
+            Value::String(text) => {
+                assert_eq!(text, "\"\\/\u{0008}\u{000C}\n\r\tAé\u{0000}\u{001F}")
+            }
+            other => panic!("expected a string, got {other:?}"),
+        }
+    }
+
+    /// Each malformed structure gives its documented problem, byte offset and
+    /// location. This covers the array, object, colon and literal branches of
+    /// the state machine.
+    #[test]
+    fn malformed_structures_report_offset_and_location() {
+        for (input, offset, location) in [
+            (&b"[1,]"[..], 3, "$[1]"),
+            (&b"{\"a\":1,}"[..], 7, "$"),
+            (&b"{\"a\" 1}"[..], 5, "$['a']"),
+            (&b"{1:2}"[..], 1, "$"),
+            (&b"'a'"[..], 0, "$"),
+            (&b"[1 2]"[..], 3, "$[1]"),
+            (&b"trux"[..], 0, "$"),
+            (&b"{\"a\":1 \"b\":2}"[..], 7, "$"),
+        ] {
+            assert_parse_failure(input, UNEXPECTED_CHARACTER, offset, location);
+        }
+    }
+
+    /// Each input outside the number grammar gives the problem that the reader
+    /// can identify at its first token: `invalid number`, `unexpected
+    /// character`, or trailing data after a valid prefix.
+    #[test]
+    fn number_errors_report_offset_and_location() {
+        for input in [
+            &b"01"[..],
+            &b"-01"[..],
+            &b"-"[..],
+            &b"1."[..],
+            &b"1e"[..],
+            &b"1e+"[..],
+        ] {
+            assert_parse_failure(input, INVALID_NUMBER, 0, "$");
+        }
+        for input in [&b".5"[..], &b"+1"[..], &b"NaN"[..], &b"Infinity"[..]] {
+            assert_parse_failure(input, UNEXPECTED_CHARACTER, 0, "$");
+        }
+        assert_parse_failure(b"0x1", TRAILING_DATA, 1, "$");
+    }
+
+    /// A control character, invalid escape or lone surrogate in a string gives
+    /// its exact byte offset and value location.
+    #[test]
+    fn string_errors_report_offset_and_location() {
+        assert_parse_failure(b"\"\x01\"", CONTROL_CHARACTER, 1, "$");
+        assert_parse_failure(br#""\x""#, INVALID_ESCAPE, 1, "$");
+        assert_parse_failure(br#""\u12G4""#, INVALID_ESCAPE, 1, "$");
+        assert_parse_failure(br#""\ud800x""#, LONE_SURROGATE, 1, "$");
+        assert_parse_failure(br#""a\udc00""#, LONE_SURROGATE, 2, "$");
+        assert_parse_failure(br#"{"a":"\x"}"#, INVALID_ESCAPE, 6, "$['a']");
+    }
+
+    /// A failure in a member name has the location of the object that holds
+    /// the name, not the location of the member value.
+    #[test]
+    fn member_name_errors_use_object_location() {
+        assert_parse_failure(b"{\"a\x01b\":0}", CONTROL_CHARACTER, 3, "$");
+        assert_parse_failure(br#"{"a\xb":0}"#, INVALID_ESCAPE, 3, "$");
+        assert_parse_failure(br#"{"\ud800":0}"#, LONE_SURROGATE, 2, "$");
+        assert_parse_failure(br#"{"\udc00":0}"#, LONE_SURROGATE, 2, "$");
+        assert_parse_failure(
+            b"{\"outer\":{\"bad\x01\":0}}",
+            CONTROL_CHARACTER,
+            14,
+            "$['outer']",
+        );
+    }
+
+    /// The end of input during a string, a `\u` escape or a member value gives
+    /// `unexpected end of input` at the input length and at the value being
+    /// read.
+    #[test]
+    fn truncated_strings_and_hex_escapes_report_end() {
+        assert_parse_failure(b"", UNEXPECTED_END, 0, "$");
+        assert_parse_failure(b"\"\\u12", UNEXPECTED_END, 5, "$");
+        assert_parse_failure(b"\"\\u123", UNEXPECTED_END, 6, "$");
+        assert_parse_failure(b"\"\\u1234", UNEXPECTED_END, 7, "$");
+        assert_parse_failure(b"\"abc\\", UNEXPECTED_END, 5, "$");
+        assert_parse_failure(b"{\"a\":\"\\u12", UNEXPECTED_END, 10, "$['a']");
+    }
+
+    /// One level over the limit gives the byte of the opening bracket or brace
+    /// and the location of the value that it would open, for both arrays and
+    /// objects.
+    #[test]
+    fn depth_errors_report_offset_and_location() {
+        let arrays = "[".repeat(MAX_DEPTH + 1);
+        let array_location = format!("${}", "[0]".repeat(MAX_DEPTH));
+        assert_depth_failure(arrays.as_bytes(), MAX_DEPTH, &array_location);
+
+        let objects = "{\"a\":".repeat(MAX_DEPTH + 1);
+        let object_location = format!("${}", "['a']".repeat(MAX_DEPTH));
+        assert_depth_failure(
+            objects.as_bytes(),
+            "{\"a\":".len() * MAX_DEPTH,
+            &object_location,
+        );
+    }
+
+    /// A duplicate in a nested object gives the byte of the second opening
+    /// quote and the path of the second member.
+    #[test]
+    fn nested_duplicate_key_reports_its_location() {
+        assert_parse_failure(
+            br#"{"outer":{"name":1,"name":2}}"#,
+            DUPLICATE_KEY,
+            19,
+            "$['outer']['name']",
+        );
+        assert_parse_failure(
+            br#"{"outer":{"name":1,"\u006eame":2}}"#,
+            DUPLICATE_KEY,
+            19,
+            "$['outer']['name']",
         );
     }
 }
