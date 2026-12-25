@@ -64,6 +64,8 @@ graph TD
 1. Unit tests next to the code (`error.rs`, `location.rs`, `read.rs`).
 2. Archive-backed tests (`tests/pin.rs`, `src/v1/json/tests.rs`) that compare the crate and `data/` with the pinned
    archive and read the corpus documents.
-3. An ignored benchmark, `read_time_grows_linearly`, that checks linear read time on generated inputs.
-4. A 300-second libFuzzer run, `mise run fuzz`.
-5. The binding checker over `openspec/traceability.json`, in CI and in the pre-commit hook.
+3. The corpus runner (`src/v1/corpus.rs`, `src/v1/corpus/tests.rs`) that selects each case of the pinned corpus, runs
+   the adapters, and reconciles the run with `conformance/expected-failures.txt` and the `corpus` member of the record.
+4. An ignored benchmark, `read_time_grows_linearly`, that checks linear read time on generated inputs.
+5. A 300-second libFuzzer run, `mise run fuzz`.
+6. The binding checker over `openspec/traceability.json`, in CI and in the pre-commit hook.

@@ -11,6 +11,8 @@
 | `src/v1/json/read.rs` | The reader `read(&[u8]) -> Result<Value, Error>` and its unit tests. |
 | `src/v1/json/location.rs` | `Step`, `Location` and the RFC 9535 Normalized Path `Display`. |
 | `src/v1/json/tests.rs` | Archive-backed corpus tests, small-stack tests, the `docs/limits.md` test and the benchmark. |
+| `src/v1/corpus.rs` | The corpus runner: it selects each case, runs the adapters, reconciles the run with the expected failures and writes the results. |
+| `src/v1/corpus/tests.rs` | The unit tests of the runner and the archive-backed corpus run. |
 | `src/fuzzing.rs` | `read_json(&[u8])`: reads, then visits every node and renders every location. |
 
 ### The reader in detail (`read.rs`)

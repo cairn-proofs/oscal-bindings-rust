@@ -51,6 +51,16 @@ sequenceDiagram
    does not offer.
 6. `mise run check-binding --write`, then commit the record and `docs/conformance.md` together.
 
+## Refreshing the corpus result
+
+1. Run `cargo test -p oscal-bindings --lib v1::corpus`.
+2. Fix each problem. Copy the missing lines of the message into `conformance/expected-failures.txt`. Remove the line
+   of each case that passes, and replace the line of each case that runs and fails as an accepted defect with the
+   reason for the failure.
+3. When the only failure is the out-of-date `corpus`, run
+   `mise run check-binding --write --results target/corpus-results.json`.
+4. Run the test again, and commit the record, `docs/conformance.md` and `conformance/expected-failures.txt`.
+
 ## Adding a public operation
 
 1. A contract requirement must define it (SRF-001). Otherwise it is binding-local and needs a spec in
@@ -58,7 +68,11 @@ sequenceDiagram
 2. Add an entry to `operations` in `openspec/traceability.json` and set the requirement status.
 3. Remove the `expect(dead_code)` and `expect(unused_imports)` attributes that the new use makes unfulfilled.
 4. Add the operation to the `Operations` column of each applicable row in `docs/limits.md`.
-5. Run `mise run check-binding --write`.
+5. Add the adapter of the operation below `src/v1/corpus/` and its entry in `ADAPTERS`. Remove the `not run:` line of
+   each case that the adapter runs and that passes, and replace the line of each case that runs and fails as an
+   accepted defect with the reason for the failure. The first adapter also removes the `expect(dead_code)` attribute
+   of `Case::value`.
+6. Run `mise run check-binding --write`.
 
 ## Reader benchmark and fuzzing
 
