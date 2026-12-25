@@ -246,6 +246,14 @@ fn member<'a>(members: &'a [(String, Value)], name: &str) -> Option<&'a Value> {
         .map(|(_, value)| value)
 }
 
+/// Returns the value of `name` when `value` is an object, or `None`.
+fn object_member<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(members) => member(members, name),
+        _ => None,
+    }
+}
+
 /// Selects the adapter of `case`, or gives the cause that the case is not run.
 ///
 /// The first applicable rule gives the cause, in this order: the YAML support,
@@ -266,10 +274,8 @@ pub(crate) fn select<'a>(
     if !OPERATIONS.contains(&case.operation) {
         return Err(format!("unknown operation {}", case.operation));
     }
-    if let Some(form) = case.input_form {
-        if !INPUT_FORMS.contains(&form) {
-            return Err(format!("unknown input-form {form}"));
-        }
+    if let Some(form) = case.input_form.filter(|form| !INPUT_FORMS.contains(form)) {
+        return Err(format!("unknown input-form {form}"));
     }
     for field in &case.expected {
         if !EXPECTED_FIELDS.contains(field) {
@@ -282,13 +288,14 @@ pub(crate) fn select<'a>(
     else {
         return Err(format!("no adapter for {}", case.operation));
     };
-    if let Some(form) = case.input_form {
-        if !adapter.input_forms.contains(&form) {
-            return Err(format!(
-                "the adapter of {} does not support input-form {form}",
-                case.operation
-            ));
-        }
+    if let Some(form) = case
+        .input_form
+        .filter(|form| !adapter.input_forms.contains(form))
+    {
+        return Err(format!(
+            "the adapter of {} does not support input-form {form}",
+            case.operation
+        ));
     }
     for field in &case.expected {
         if !adapter.expected.contains(field) {
@@ -318,15 +325,14 @@ pub(crate) fn parse_expected_failures(text: &str) -> Result<Vec<ExpectedFailure>
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let Some((id, reason)) = line.split_once(' ') else {
+        let Some((id, reason)) = line
+            .split_once(' ')
+            .filter(|(_, reason)| !reason.trim().is_empty())
+        else {
             problems.push(format!("line {line_number}: no reason: {raw}"));
             continue;
         };
         let reason = reason.trim();
-        if reason.is_empty() {
-            problems.push(format!("line {line_number}: no reason: {raw}"));
-            continue;
-        }
         if let Some(first) = seen.insert(id, line_number) {
             problems.push(format!(
                 "line {line_number}: repeated identifier {id}, first on line {first}"
@@ -375,10 +381,10 @@ pub(crate) fn reconcile(
     expected: &[ExpectedFailure],
     all_case_ids: &BTreeSet<&str>,
 ) -> Reconciliation {
-    let mut by_id: BTreeMap<&str, &ExpectedFailure> = BTreeMap::new();
-    for failure in expected {
-        by_id.insert(failure.id.as_str(), failure);
-    }
+    let by_id: BTreeMap<&str, &ExpectedFailure> = expected
+        .iter()
+        .map(|failure| (failure.id.as_str(), failure))
+        .collect();
 
     let mut reconciliation = Reconciliation::default();
     for (id, outcome) in outcomes {
@@ -455,19 +461,13 @@ fn read_record(root: &Path) -> (PathBuf, Value) {
 /// the one place that states what the binding offers. A record without a
 /// string status for YML-002 is a fatal error.
 fn offers_yaml(record: &Value, record_path: &Path) -> bool {
-    let status = match record {
-        Value::Object(members) => member(members, "requirements"),
-        _ => None,
-    }
-    .and_then(|requirements| match requirements {
-        Value::Object(members) => member(members, "YML-002"),
-        _ => None,
-    })
-    .and_then(|status| match status {
-        Value::String(status) => Some(status.as_str()),
-        _ => None,
-    })
-    .unwrap_or_else(|| panic!("{} has no string status for YML-002", record_path.display()));
+    let status = object_member(record, "requirements")
+        .and_then(|requirements| object_member(requirements, "YML-002"))
+        .and_then(|status| match status {
+            Value::String(status) => Some(status.as_str()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{} has no string status for YML-002", record_path.display()));
     status != "not-offered"
 }
 
@@ -553,10 +553,7 @@ fn compare_record(root: &Path, record: &Value, case_count: usize, reconciliation
     ]);
     let expected_text = canonical_form(&expected)
         .unwrap_or_else(|error| panic!("the corpus result cannot be written: {error}"));
-    let actual = match record {
-        Value::Object(members) => member(members, "corpus"),
-        _ => None,
-    };
+    let actual = object_member(record, "corpus");
     let actual_text = match actual {
         Some(value) => canonical_form(value).unwrap_or_else(|error| {
             panic!(
@@ -642,7 +639,7 @@ pub(crate) fn run_corpus() {
         reconciliation.expected.len()
     );
     if let Some(prefix) = &filter {
-        summary.push_str(&format!(" (filter {prefix})"));
+        summary = format!("{summary} (filter {prefix})");
     }
     println!("{summary}");
 
