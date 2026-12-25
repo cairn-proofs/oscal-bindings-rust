@@ -1,0 +1,17 @@
+name: pin-move-check
+
+# Opens one issue when the contract store has a release newer than the pin of this binding.
+# It reads pin.sha256 from the traceability record of this binding.
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  pin-move-check:
+    uses: cairn-proofs/oscal-bindings-specs/.github/workflows/pin-move-check.yml@e06e792d2b3d6f65b56eb0a9a051682767e0dd37

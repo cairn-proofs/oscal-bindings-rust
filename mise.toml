@@ -1,0 +1,26 @@
+[tools]
+node = "26"
+"npm:@fission-ai/openspec" = "2.4"
+rust = "1"
+
+# The pre-commit hook reads the pinned spec artifact archive from this file. It has no default
+# path. `mise run archive` writes the file. The name holds no version, so a pin move does not
+# edit this line. The path is git-ignored (.cache/).
+[env]
+OSCAL_SPECS_ARCHIVE = "{{config_root}}/.cache/oscal-bindings-specs.tar.gz"
+
+[tasks.archive]
+description = "Download the pinned spec artifact archive, check its sha256, and write it to the file of OSCAL_SPECS_ARCHIVE"
+run = '''
+set -eu
+url=$(node -p 'require("./openspec/traceability.json").pin.archive')
+sha=$(node -p 'require("./openspec/traceability.json").pin.sha256')
+mkdir -p "$(dirname "$OSCAL_SPECS_ARCHIVE")"
+tmp=$(mktemp "$OSCAL_SPECS_ARCHIVE.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+curl --fail --silent --show-error --location "$url" --output "$tmp"
+got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
+[ "$got" = "$sha" ] || { echo "archive sha256 is $got, the pin is $sha" >&2; exit 1; }
+mv "$tmp" "$OSCAL_SPECS_ARCHIVE"
+trap - EXIT
+'''

@@ -1,0 +1,5 @@
+# Local copy of the pinned spec artifact archive (mise run archive)
+.cache/
+
+# Build output
+/target/
