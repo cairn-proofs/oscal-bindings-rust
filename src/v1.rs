@@ -8,6 +8,9 @@
 
 mod error;
 
+#[cfg(test)]
+mod corpus;
+
 pub use error::{Category, Entry, Error, Version};
 
 #[cfg_attr(

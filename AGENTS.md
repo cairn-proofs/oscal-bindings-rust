@@ -128,10 +128,13 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/json.rs`, `json/read.rs`, `json/location.rs` | Crate-private JSON tree, reader and RFC 9535 location rendering. No public operation calls them yet. |
 | `src/v1/json/canonical.rs` | Crate-private canonical form of `docs/canonical-json.md` of the pinned archive and RFC 8785. |
 | `src/v1/json/tests.rs` | Corpus tests, canonical form tests, small-stack tests, the `docs/limits.md` test, and the ignored benchmark. |
+| `src/v1/corpus.rs` | The corpus runner: it selects the cases, runs the adapters and reconciles the run with the file and the record. |
+| `src/v1/corpus/tests.rs` | The unit tests of the runner and the archive-backed corpus run. |
 | `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID version 5, the two namespace constants, and SHA-1. |
 | `src/fuzzing.rs`, `fuzz/` | Fuzz entry point (`--cfg fuzzing` only) and the libFuzzer crate. `fuzz/` is its own workspace. |
 | `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`. |
 | `data/` | Vendored files of the pinned archive. Never edit by hand; `cargo xtask vendor` writes them. |
+| `conformance/expected-failures.txt` | The expected failures of this binding, one case identifier and a reason on each line (VER-007). |
 | `openspec/traceability.json`, `docs/conformance.md` | Record and its report. The checker with `--write` refreshes `badge` and the report. |
 | `docs/limits.md` | Every documented limit. A limit that is not in this table does not exist. |
 
@@ -149,6 +152,10 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 5. `.githooks/pre-commit` needs `core.hooksPath` set to `.githooks`, `node`, `openspec`, and `OSCAL_SPECS_ARCHIVE`.
 6. The pin move is described in `DEVELOPING.md`. This binding runs the install script without `--openspec` and sets the
    store id in `openspec/config.yaml` by hand.
+7. A new adapter is a module below `src/v1/corpus/` with an entry in `ADAPTERS`. The change removes the `not run:`
+   line of each case that the adapter runs and that passes, and replaces the line of each case that runs and fails as
+   an accepted defect with the reason for the failure. The first adapter removes the `expect(dead_code)` attribute of
+   `Case::value`.
 
 ## Custom Instructions
 <!-- This section is for human and agent-maintained operational knowledge.

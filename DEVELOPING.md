@@ -22,9 +22,12 @@ src/v1/json/canonical.rs  the canonical JSON form and its unit tests
 src/v1/json/location.rs  Step, Location and the RFC 9535 Normalized Path rendering
 src/v1/json/read.rs   the JSON reader and its unit tests
 src/v1/json/tests.rs  the archive tests, the canonical form tests, the small-stack tests and the benchmark
+src/v1/corpus.rs     the corpus runner: selection, expected failures and the results file
+src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run
 src/v1/uuid.rs        UUID version 5 and the two namespace constants
 src/v1/uuid/sha1.rs   SHA-1 for UUID version 5 and its unit tests
 src/fuzzing.rs        the entry point of the fuzz target, in a --cfg fuzzing build
+conformance/expected-failures.txt  the expected failures of this binding (VER-007)
 docs/limits.md        the limits of the binding and their operations
 fuzz/Cargo.toml       the fuzz crate, its own workspace, not a member of the root
 fuzz/Cargo.lock       committed
@@ -47,6 +50,7 @@ Run each command in the repository root, in a shell that loads the mise environm
 mise run archive
 cargo build --workspace
 cargo test --workspace
+cargo test -p oscal-bindings --lib v1::corpus
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check
@@ -68,6 +72,24 @@ and the MiB per second of each input. `mise run fuzz` runs the fuzz target `read
 corpus documents as seeds. The task `fuzz` needs the nightly toolchain
 (`rustup toolchain install nightly --profile minimal`) and `cargo-fuzz`
 (`cargo install cargo-fuzz --locked --version 0.13.2`).
+
+## The corpus result
+
+The test `v1::corpus` runs each case of `corpus/<release>/cases.json` from the pinned archive. It reads the file of
+expected failures, `conformance/expected-failures.txt`, and reconciles it with the run. A full run writes
+`target/corpus-results.json`, and the test compares the `corpus` member of `openspec/traceability.json` with the run.
+Git ignores `target/`, and the path does not follow `CARGO_TARGET_DIR`.
+
+Refresh the result after a pin move and after a change of the expected failures:
+
+1. Run `cargo test -p oscal-bindings --lib v1::corpus`.
+2. Fix each problem. Copy the missing lines of the message into `conformance/expected-failures.txt`. Remove the line
+   of each case that passes. Replace the line of each case that runs and fails as an accepted defect with the reason
+   for the failure.
+3. When the only failure is the out-of-date `corpus`, run
+   `mise run check-binding --write --results target/corpus-results.json`.
+4. Run the test again, and commit `openspec/traceability.json`, `docs/conformance.md` and
+   `conformance/expected-failures.txt` together.
 
 ## The spec pin
 

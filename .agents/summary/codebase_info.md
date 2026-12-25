@@ -31,12 +31,14 @@ graph TD
     Root --> Tests["tests/ — integration tests"]
     Root --> Fuzz["fuzz/ — separate workspace, libFuzzer target"]
     Root --> Data["data/ — vendored files of the pinned archive"]
+    Root --> Conformance["conformance/ — expected failures of this binding"]
     Root --> Spec["openspec/ — traceability record, ledger, archived changes"]
     Root --> Docs["docs/ — conformance report, limits table"]
     Root --> Ci[".github/workflows and .githooks"]
     Src --> V1["v1.rs — constants, public error model, private json module"]
     V1 --> Err["v1/error.rs"]
     V1 --> Json["v1/json.rs, json/read.rs, json/location.rs, json/tests.rs"]
+    V1 --> Corpus["src/v1/corpus.rs, src/v1/corpus/tests.rs — corpus runner, test builds only"]
     Src --> Fz["fuzzing.rs — only with --cfg fuzzing"]
 ```
 
@@ -45,8 +47,10 @@ graph TD
 ## Files that a tool writes
 
 - `data/**` comes from `cargo xtask vendor`, byte for byte from the pinned archive. `.gitattributes` marks it `-text`.
-- `docs/conformance.md` and the `badge` field of `openspec/traceability.json` come from the binding checker with
-  `--write`. Do not edit them by hand.
+- `docs/conformance.md`, the `corpus` member and the `badge` field of `openspec/traceability.json` come from the binding
+  checker with `--write`. Do not edit them by hand.
+- `target/corpus-results.json` comes from a full run of `v1::corpus`. The checker reads it with
+  `--write --results target/corpus-results.json`. Git ignores `target/`.
 - `.cache/oscal-bindings-specs.tar.gz` comes from `mise run archive`. Git ignores `.cache/`.
 - The block between the `oscal-bindings-specs` marker lines of `AGENTS.md` comes from the install script of the pinned
   archive.
