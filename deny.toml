@@ -1,8 +1,9 @@
 # cargo-deny configuration of the workspace.
 #
-# The library has no dependency, and only `xtask` has dependencies. Each
-# allowed license permits distribution with the Apache-2.0 license of this
-# crate. A dependency with another license is replaced, not allowed.
+# The library depends only on `ryu-js`, and only `xtask` has other
+# dependencies. Each allowed license permits distribution with the Apache-2.0
+# license of this crate. A dependency with another license is replaced, not
+# allowed.
 
 [advisories]
 

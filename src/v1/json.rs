@@ -11,6 +11,7 @@
 //! reader keeps its own stack on the heap, so the limit protects the later
 //! phases and not the reader itself.
 
+pub(crate) mod canonical;
 mod location;
 mod read;
 #[cfg(test)]

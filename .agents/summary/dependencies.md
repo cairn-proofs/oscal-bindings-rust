@@ -2,9 +2,11 @@
 
 ## Library crate
 
-None. `[dependencies]` of `oscal-bindings` is empty. Keep it so unless a requirement demands otherwise.
-`include` in `Cargo.toml` limits the published package to `src/`, `data/`, `LICENSE`, `NOTICE` and `README.md`. CI
-checks that the package list holds the schema and both manifest files.
+`[dependencies]` of `oscal-bindings` holds `ryu-js` 1.0.4 for the ECMAScript number format of
+RFC 8785. The standard library writes the RFC 8785 sample `43143ff3c1cb0959` as
+`1424953923781206.3`. RFC 8785 requires `1424953923781206.2`, which `ryu-js` gives. Keep the dependency set
+unchanged unless a requirement demands otherwise. `include` in `Cargo.toml` limits the published package to `src/`,
+`data/`, `LICENSE`, `NOTICE` and `README.md`. CI checks that the package list holds the schema and both manifest files.
 
 ## `xtask` (not published)
 

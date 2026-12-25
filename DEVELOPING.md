@@ -18,9 +18,12 @@ src/lib.rs            #![forbid(unsafe_code)], pub mod v1
 src/v1.rs             OSCAL_RELEASE, SPEC_VERSION, re-exports of the error model
 src/v1/error.rs       Category, Error, Entry, Version and their unit tests
 src/v1/json.rs        the JSON tree, the depth limit, Value and Value::visit
+src/v1/json/canonical.rs  the canonical JSON form and its unit tests
 src/v1/json/location.rs  Step, Location and the RFC 9535 Normalized Path rendering
 src/v1/json/read.rs   the JSON reader and its unit tests
-src/v1/json/tests.rs  the archive tests, the small-stack tests and the benchmark
+src/v1/json/tests.rs  the archive tests, the canonical form tests, the small-stack tests and the benchmark
+src/v1/uuid.rs        UUID version 5 and the two namespace constants
+src/v1/uuid/sha1.rs   SHA-1 for UUID version 5 and its unit tests
 src/fuzzing.rs        the entry point of the fuzz target, in a --cfg fuzzing build
 docs/limits.md        the limits of the binding and their operations
 fuzz/Cargo.toml       the fuzz crate, its own workspace, not a member of the root
