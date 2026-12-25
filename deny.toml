@@ -1,0 +1,24 @@
+# cargo-deny configuration of the workspace.
+#
+# The library has no dependency, and only `xtask` has dependencies. Each
+# allowed license permits distribution with the Apache-2.0 license of this
+# crate. A dependency with another license is replaced, not allowed.
+
+[advisories]
+
+[bans]
+multiple-versions = "warn"
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "Zlib",
+    "0BSD",
+    "Unlicense",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

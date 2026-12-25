@@ -1,0 +1,161 @@
+//! Integration tests of the `cargo xtask` binary.
+//!
+//! The tests run the real binary with a controlled environment. They never call
+//! a successful `vendor`: that command writes the committed `data/` files, and
+//! a test must not change the working tree. Each test uses its own temporary
+//! file, so the tests are safe in parallel.
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use xtask::{DATA_DIR, VENDORED};
+
+/// Returns a command for the `xtask` binary that Cargo builds.
+fn xtask() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_xtask"))
+}
+
+/// Returns the standard error of a finished command.
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Returns a path below the temporary directory, unique to this test.
+fn temp_path(name: &str) -> PathBuf {
+    env::temp_dir().join(format!(
+        "oscal-bindings-xtask-cli-{}-{name}",
+        std::process::id()
+    ))
+}
+
+/// Writes a temporary file with `contents` and returns its path.
+fn temp_file(name: &str, contents: &[u8]) -> PathBuf {
+    let path = temp_path(name);
+    let _ = fs::remove_file(&path);
+    fs::write(&path, contents).expect("the temporary file is written");
+    path
+}
+
+/// The repository root, which holds `data/`.
+fn repo_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the xtask manifest directory has a parent")
+}
+
+#[test]
+fn no_subcommand_prints_usage_and_exits_2() {
+    let output = xtask().output().expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("usage: cargo xtask vendor"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn unknown_subcommand_prints_usage_and_exits_2() {
+    let output = xtask()
+        .arg("unknown")
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("usage: cargo xtask vendor"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn extra_argument_prints_usage_and_exits_2() {
+    let output = xtask()
+        .args(["vendor", "extra"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("usage: cargo xtask vendor"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn vendor_without_an_archive_env_exits_1_and_names_the_variable() {
+    let output = xtask()
+        .arg("vendor")
+        .env_remove("OSCAL_SPECS_ARCHIVE")
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(
+        error.contains("OSCAL_SPECS_ARCHIVE is not set or is empty"),
+        "{error}"
+    );
+    assert!(error.contains("mise run archive"), "{error}");
+}
+
+#[test]
+fn vendor_with_an_empty_archive_env_exits_1_and_names_the_variable() {
+    let output = xtask()
+        .arg("vendor")
+        .env("OSCAL_SPECS_ARCHIVE", "")
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(
+        error.contains("OSCAL_SPECS_ARCHIVE is not set or is empty"),
+        "{error}"
+    );
+}
+
+#[test]
+fn vendor_with_an_unreadable_archive_exits_1_and_names_the_path() {
+    let missing = temp_path("unreadable");
+    let _ = fs::remove_file(&missing);
+    let output = xtask()
+        .arg("vendor")
+        .env("OSCAL_SPECS_ARCHIVE", &missing)
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(error.contains(&missing.display().to_string()), "{error}");
+    assert!(error.contains("cannot be read"), "{error}");
+    assert!(error.contains("mise run archive"), "{error}");
+}
+
+#[test]
+fn vendor_with_an_archive_of_the_wrong_hash_exits_1_and_writes_nothing() {
+    let before: Vec<Vec<u8>> = VENDORED
+        .iter()
+        .map(|path| {
+            fs::read(repo_root().join(DATA_DIR).join(path)).expect("the vendored copy is read")
+        })
+        .collect();
+    let archive = temp_file("wrong-hash", b"not the pinned archive");
+    let output = xtask()
+        .arg("vendor")
+        .env("OSCAL_SPECS_ARCHIVE", &archive)
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(error.contains("the archive sha256 is"), "{error}");
+    assert!(error.contains("the pin is"), "{error}");
+    assert!(error.contains("mise run archive"), "{error}");
+    let after: Vec<Vec<u8>> = VENDORED
+        .iter()
+        .map(|path| {
+            fs::read(repo_root().join(DATA_DIR).join(path)).expect("the vendored copy is read")
+        })
+        .collect();
+    assert_eq!(before, after, "a failed pin check must write no copy");
+    let _ = fs::remove_file(&archive);
+}

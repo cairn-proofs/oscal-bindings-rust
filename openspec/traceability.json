@@ -4,7 +4,20 @@
     "archive": "https://github.com/cairn-proofs/oscal-bindings-specs/releases/download/v0.14.0%2Boscal.1.2.3/oscal-bindings-specs-0.14.0%2Boscal.1.2.3.tar.gz",
     "sha256": "6903f31a95c724dd033cf9f805279e82dcdcb6379cd7364f7ac560e98b65c60c"
   },
-  "operations": [],
+  "operations": [
+    {
+      "name": "oscal_bindings::v1::OSCAL_RELEASE",
+      "requirements": [
+        "VER-002"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::SPEC_VERSION",
+      "requirements": [
+        "VER-009"
+      ]
+    }
+  ],
   "requirements": {
     "BMB-001": "not-implemented",
     "BMB-002": "not-implemented",
@@ -169,11 +182,11 @@
     "SRF-022": "not-implemented",
     "SRF-023": "not-offered",
     "SRF-024": "not-offered",
-    "VER-001": "not-implemented",
-    "VER-002": "not-implemented",
-    "VER-005": "not-implemented",
+    "VER-001": "implemented",
+    "VER-002": "implemented",
+    "VER-005": "implemented",
     "VER-007": "not-implemented",
-    "VER-009": "not-implemented",
+    "VER-009": "implemented",
     "YML-001": "not-implemented",
     "YML-002": "not-offered",
     "YML-003": "not-offered",
@@ -186,5 +199,5 @@
     "YML-010": "not-offered",
     "YML-012": "not-offered"
   },
-  "badge": "0.14.0+oscal.1.2.3 | 0% implemented"
+  "badge": "0.14.0+oscal.1.2.3 | 2% implemented"
 }

@@ -2,8 +2,49 @@
 
 ## Tools
 
-Install the tools of `mise.toml` with `mise install`. This installs Node.js 24 for the binding checker, OpenSpec and
+Install the tools of `mise.toml` with `mise install`. This installs Node.js for the binding checker, OpenSpec and
 Rust.
+
+## The crate
+
+The Cargo workspace has two members. The root package `oscal-bindings` is the library crate `oscal_bindings`. The
+member `xtask` is not published, and `cargo xtask` runs its commands.
+
+```text
+Cargo.toml            workspace root and the package oscal-bindings
+Cargo.lock            committed
+.cargo/config.toml    alias: cargo xtask = cargo run --package xtask --
+src/lib.rs            #![forbid(unsafe_code)], pub mod v1
+src/v1.rs             OSCAL_RELEASE, SPEC_VERSION
+data/                 the vendored files of the pinned archive, byte for byte
+tests/pin.rs          the tests that compare the crate with the pinned archive
+xtask/src/lib.rs      archive reader, VENDORED list, mismatch check
+xtask/src/main.rs     cargo xtask vendor
+```
+
+The paths below `data/` repeat the paths below the top directory of the pinned archive. `cargo xtask vendor` writes
+them, and `tests/pin.rs` compares them with the archive.
+
+## Build and checks
+
+Run each command in the repository root, in a shell that loads the mise environment:
+
+```sh
+mise run archive
+cargo build --workspace
+cargo test --workspace
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo deny check
+mise run check-binding
+mise run check-binding --write
+cargo xtask vendor
+```
+
+`mise run archive` downloads the pinned archive and verifies its sha256. `cargo test --workspace` verifies the
+crate and the vendored copies against the archive, so it needs `OSCAL_SPECS_ARCHIVE`. `mise run check-binding`
+verifies the archive and runs its binding checker on the working tree. With `--write`, the checker refreshes `badge`
+and `docs/conformance.md`. `cargo xtask vendor` copies the files of the archive into `data/`.
 
 ## The spec pin
 
@@ -20,7 +61,9 @@ ignores.
    that file.
 
 To move the pin, follow "A pin move" in the contract store block of `AGENTS.md`. Extract the new archive to a temporary
-directory, and run its `templates/binding/bin/install.sh` in the root of the repository with no `--sha256`.
+directory, and run its `templates/binding/bin/install.sh` in the root of the repository with no `--sha256`. Then run
+`cargo xtask vendor`, and set `SPEC_VERSION` in `src/v1.rs`. On a new OSCAL release, set `OSCAL_RELEASE` and
+`VENDORED` as well.
 
 This binding registers no OpenSpec store with `--openspec`: the first install wrote `openspec/spec-ids.yaml` and
 `openspec/config.yaml` by hand. The store id is in the `references` entry of `openspec/config.yaml`. Run the script

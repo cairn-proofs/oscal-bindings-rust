@@ -1,0 +1,23 @@
+[workspace]
+members = ["xtask"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+repository = "https://github.com/cairn-proofs/oscal-bindings-rust"
+
+[package]
+name = "oscal-bindings"
+version = "0.1.0"
+description = "Rust binding of the OSCAL bindings contract"
+readme = "README.md"
+include = ["/src/", "/data/", "/LICENSE", "/NOTICE", "/README.md"]
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+xtask = { path = "xtask" }
