@@ -15,7 +15,7 @@ unchanged unless a requirement demands otherwise. `include` in `Cargo.toml` limi
 | `flate2` | gzip decoding of the archive |
 | `tar` | tar reading of the archive |
 | `sha2` | sha256 of the archive bytes |
-| `serde_json` | reading `pin.sha256` from the traceability record |
+| `serde_json` | reading `pin.sha256` from the traceability record, and writing `requirements` with the feature `preserve_order`, which keeps the other members in order |
 
 The root package uses `xtask` as a dev-dependency (tests share `pinned_archive`).
 
@@ -31,6 +31,8 @@ The root package uses `xtask` as a dev-dependency (tests share `pinned_archive`)
 | `@fission-ai/openspec` | Spec workflow and `openspec validate` in the hook |
 | Rust | Toolchain (`rust = "1"`, stable) |
 | `cargo-deny` | Licence and source policy from `deny.toml` |
+| `nightly-2025-11-22` | Toolchain of `cargo public-api` for `mise run surface` |
+| `cargo-public-api` 0.53.0 | Public API listing of `mise run surface` |
 
 Allowed licences in `deny.toml`: Apache-2.0 (also with LLVM-exception), MIT, Zlib, 0BSD, Unlicense. Another licence
 means replacing the dependency.

@@ -1,0 +1,25 @@
+# The requirements that this binding does not offer, one identifier and a reason on each line.
+# Each identifier must be a conditional requirement of the pinned index of the contract store.
+# The issue of a feature removes the lines of that feature.
+CLI-001 the binding offers no command-line validator
+CLI-002 the binding offers no command-line validator
+CLI-003 the binding offers no command-line validator
+CLI-004 the binding offers no command-line validator
+CLI-005 the binding offers no command-line validator
+CLI-006 the binding offers no command-line validator
+CLI-007 the binding offers no command-line validator
+CLI-008 the binding offers no command-line validator
+REF-012 the binding offers no built-in resolver
+SRF-020 the pinned archive ships no evaluator for Rust, and the record schema allows no rust evaluator
+SRF-023 the pinned archive ships no evaluator for Rust, and the record schema allows no rust evaluator
+SRF-024 the pinned archive ships no evaluator for Rust, and the record schema allows no rust evaluator
+YML-002 the binding offers no YAML operation (YML-001)
+YML-003 the binding offers no YAML operation (YML-001)
+YML-004 the binding offers no YAML operation (YML-001)
+YML-005 the binding offers no YAML operation (YML-001)
+YML-006 the binding offers no YAML operation (YML-001)
+YML-007 the binding offers no YAML operation (YML-001)
+YML-008 the binding offers no YAML operation (YML-001)
+YML-009 the binding offers no YAML operation (YML-001)
+YML-010 the binding offers no YAML operation (YML-001)
+YML-012 the binding offers no YAML operation (YML-001)

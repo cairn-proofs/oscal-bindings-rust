@@ -40,6 +40,15 @@ store="$tmp/$(tar -tzf "$OSCAL_SPECS_ARCHIVE" | sed -n 's#^\([^/][^/]*\)/.*#\1#p
 node "$store/templates/binding/bin/check-binding.mjs" --contract-store "$store" --record openspec/traceability.json
 '''
 
+[tasks.surface]
+description = "Check the public surface against the operations of the traceability record"
+run = '''
+set -eu
+mkdir -p target
+cargo +nightly-2025-11-22 public-api --package oscal-bindings -sss --color never > target/public-api.txt
+cargo xtask surface target/public-api.txt
+'''
+
 [tasks.fuzz]
 description = "Fuzz the JSON reader for 300 seconds with the corpus documents as seeds"
 run = '''

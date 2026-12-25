@@ -1,38 +1,89 @@
 //! The `cargo xtask` command of the repository.
 //!
-//! The only subcommand is `vendor`, which writes the files of
-//! [`xtask::VENDORED`] from the pinned archive to `data/`. The command uses the
-//! same archive reader as the pin tests, so a copy and a test always agree on
-//! the bytes of the pinned archive.
+//! The subcommand `vendor` writes the files of [`xtask::VENDORED`] from the
+//! pinned archive to `data/`. The subcommand `requirements` derives the
+//! requirement statuses from the tests and writes `requirements` of the
+//! traceability record. The subcommand `surface <listing>` compares a
+//! `cargo public-api` listing with the operation entries of the record. Each
+//! command uses the archive reader or the record, so a copy, a status and a
+//! surface check agree with the pinned archive and the committed record.
 
 use std::env;
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use xtask::{DATA_DIR, VENDORED, pinned_archive};
+use xtask::{DATA_DIR, RECORD, VENDORED, pinned_archive};
 
-/// The usage line for a call with no subcommand or with an unknown subcommand.
-const USAGE: &str = "usage: cargo xtask vendor";
+/// The usage lines for a call with no subcommand, an unknown subcommand, or a
+/// wrong number of arguments.
+const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>";
 
 /// Runs the subcommand named by the first argument.
 ///
-/// A missing or unknown subcommand prints the usage line and exits with code 2.
-/// A failure of `vendor` prints its message and exits with code 1.
+/// A missing subcommand, an unknown subcommand, or a wrong number of arguments
+/// prints the usage lines and exits with code 2. A failure of a subcommand
+/// prints its message and exits with code 1.
 fn main() -> ExitCode {
     let mut args = env::args().skip(1);
-    match (args.next().as_deref(), args.next()) {
-        (Some("vendor"), None) => match vendor() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(message) => {
-                eprintln!("{message}");
-                ExitCode::FAILURE
-            }
-        },
+    let command = args.next();
+    let rest: Vec<String> = args.collect();
+    let result = match (command.as_deref(), rest.as_slice()) {
+        (Some("vendor"), []) => vendor().map(|()| String::new()),
+        (Some("requirements"), []) => requirements(),
+        (Some("surface"), [listing]) => surface(listing),
         _ => {
             eprintln!("{USAGE}");
-            ExitCode::from(2)
+            return ExitCode::from(2);
         }
+    };
+    match result {
+        Ok(summary) => {
+            if !summary.is_empty() {
+                println!("{summary}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Derives the requirement statuses and writes the record.
+///
+/// The repository root is the parent directory of the manifest directory of
+/// `xtask`. The function returns the summary line of the command. On a failure
+/// it writes nothing and returns every failure.
+fn requirements() -> Result<String, String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the xtask manifest directory has a parent");
+    xtask::requirements::write_record(root)
+}
+
+/// Checks a `cargo public-api` listing against the operation entries.
+///
+/// `listing` is the path of the listing file. The function reads it and the
+/// record below the repository root. It returns the summary line on success.
+/// A listing or record that cannot be read, an invalid `operations` member,
+/// and each surface failure are errors with code 1.
+fn surface(listing: &str) -> Result<String, String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the xtask manifest directory has a parent");
+    let listing_text =
+        fs::read_to_string(listing).map_err(|e| format!("{listing} cannot be read: {e}"))?;
+    let record_path = root.join(RECORD);
+    let record = fs::read_to_string(&record_path)
+        .map_err(|e| format!("{} cannot be read: {e}", record_path.display()))?;
+    match xtask::surface::check(&listing_text, &record) {
+        Ok(report) => Ok(format!(
+            "surface check: ok ({} items, {} entries)",
+            report.items, report.entries
+        )),
+        Err(failures) => Err(failures.join("\n")),
     }
 }
 

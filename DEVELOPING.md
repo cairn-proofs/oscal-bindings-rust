@@ -28,6 +28,7 @@ src/v1/uuid.rs        UUID version 5 and the two namespace constants
 src/v1/uuid/sha1.rs   SHA-1 for UUID version 5 and its unit tests
 src/fuzzing.rs        the entry point of the fuzz target, in a --cfg fuzzing build
 conformance/expected-failures.txt  the expected failures of this binding (VER-007)
+conformance/not-offered.txt  the conditional requirements that this binding does not offer
 docs/limits.md        the limits of the binding and their operations
 fuzz/Cargo.toml       the fuzz crate, its own workspace, not a member of the root
 fuzz/Cargo.lock       committed
@@ -36,7 +37,11 @@ fuzz/fuzz_targets/read_json.rs  the libFuzzer target of the reader
 data/                 the vendored files of the pinned archive, byte for byte
 tests/pin.rs          the tests that compare the crate with the pinned archive
 xtask/src/lib.rs      archive reader, VENDORED list, mismatch check
-xtask/src/main.rs     cargo xtask vendor
+xtask/src/requirements.rs  the test scanner, the derivation of the statuses and the record writer
+xtask/src/requirements/tests.rs  the unit tests and the archive-backed tests of the derivation
+xtask/src/surface.rs    the reader of the public-api listing and the surface check
+xtask/src/surface/tests.rs  the unit tests of the surface check
+xtask/src/main.rs     cargo xtask vendor, cargo xtask requirements, cargo xtask surface
 ```
 
 The paths below `data/` repeat the paths below the top directory of the pinned archive. `cargo xtask vendor` writes
@@ -56,7 +61,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check
 mise run check-binding
 mise run check-binding --write
+cargo xtask requirements
 cargo xtask vendor
+mise run surface
 cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture
 mise run fuzz
 ```
@@ -65,6 +72,8 @@ mise run fuzz
 crate and the vendored copies against the archive, so it needs `OSCAL_SPECS_ARCHIVE`. `mise run check-binding`
 verifies the archive and runs its binding checker on the working tree. With `--write`, the checker refreshes `badge`
 and `docs/conformance.md`. `cargo xtask vendor` copies the files of the archive into `data/`.
+`cargo xtask requirements` writes `requirements` of `openspec/traceability.json` and no other member; run
+`mise run check-binding --write` after it to refresh `badge` and `docs/conformance.md`.
 
 `read_time_grows_linearly` is the benchmark of the JSON reader. It is an ignored test, so the default test run does
 not run it. It reads generated inputs of 10, 25 and 50 MiB, built from the corpus documents, and it prints the time
@@ -91,6 +100,58 @@ Refresh the result after a pin move and after a change of the expected failures:
 4. Run the test again, and commit `openspec/traceability.json`, `docs/conformance.md` and
    `conformance/expected-failures.txt` together.
 
+## The requirement statuses
+
+`cargo xtask requirements` derives `requirements` of `openspec/traceability.json` from the tests. A requirement is
+`implemented` when at least one test cites it or one of its scenarios. It is `not-offered` when
+`conformance/not-offered.txt` holds it, and `not-implemented` otherwise.
+
+A test cites an identifier in one of two forms:
+
+1. The name of the test, in the Rust form `err_009_01_subcategory` of `ERR-009.01`. A token of two to five lowercase
+   letters that is a prefix of the index, then three digits, cites the requirement. Two further digits cite the
+   scenario.
+2. A `spec:` line in the doc comment of the test, such as `/// spec: VER-009.01, VER-009.03`. Commas and spaces
+   separate identifiers.
+
+A citation of a scenario cites its requirement. Each identifier must resolve in the pinned archive. The scanner
+ignores a test with an `#[ignore` attribute, because CI does not run it.
+
+`conformance/not-offered.txt` holds one conditional requirement of the pinned index and a reason on each line. An
+empty line and a line that starts with `#` are comments. The issue of a feature removes the lines of that feature.
+
+Refresh the statuses and the report after a change of the tests, of the list, or of the pin:
+
+1. Run `cargo xtask requirements`.
+2. Run `mise run check-binding --write`.
+3. Commit `openspec/traceability.json` and `docs/conformance.md`.
+
+## The public surface
+
+`mise run surface` lists the public API with `cargo public-api` on the pinned nightly toolchain and compares it with
+`operations` of `openspec/traceability.json`. Each public item below `oscal_bindings::v1` needs one entry, except the
+items of `oscal_bindings::v1::model`. The entry of a type covers its fields, variants, associated items and
+implementations. A module needs no entry.
+
+Install the toolchain and `cargo-public-api` once:
+
+```sh
+rustup toolchain install nightly-2025-11-22 --profile minimal
+cargo +stable install cargo-public-api --locked --version 0.53.0
+```
+
+The task writes the listing to `target/public-api.txt`, which Git ignores. The CI job `surface` runs the check.
+
+## Binding-local operations
+
+A public operation is binding-local only when it meets all three conditions of SRF-002: it composes contract operations
+with language-specific adaptation only, it makes no decision about accepted input, produced output or reported errors,
+and it gives no alternative behavior for an operation that a contract requirement defines.
+
+A binding-local requirement in `openspec/specs/` defines each binding-local operation. Its prefix comes from
+`openspec/spec-ids.yaml` of this binding, never from the contract store (SRF-010). The `operations` entry uses
+`binding-local` in place of a contract identifier.
+
 ## The spec pin
 
 The pin is in `pin` of `openspec/traceability.json`: `sha256` fixes the archive, and `archive` is the URL of the release
@@ -108,7 +169,14 @@ ignores.
 To move the pin, follow "A pin move" in the contract store block of `AGENTS.md`. Extract the new archive to a temporary
 directory, and run its `templates/binding/bin/install.sh` in the root of the repository with no `--sha256`. Then run
 `cargo xtask vendor`, and set `SPEC_VERSION` in `src/v1.rs`. On a new OSCAL release, set `OSCAL_RELEASE` and
-`VENDORED` as well.
+`VENDORED` as well. Do these steps as well:
+
+1. For each `operations` entry with `binding-local`, read the index of the new release. When a contract requirement
+   defines the operation, make the operation conform and replace `binding-local` with the contract identifiers
+   (SRF-005.01), or mark the operation `#[deprecated]` in the same release (SRF-005.02).
+2. Give a line of `conformance/not-offered.txt` to each new conditional requirement of a feature that the binding
+   does not offer. Remove the lines of a feature that the binding now offers.
+3. Run `cargo xtask requirements`, then `mise run check-binding --write`.
 
 This binding registers no OpenSpec store with `--openspec`: the first install wrote `openspec/spec-ids.yaml` and
 `openspec/config.yaml` by hand. The store id is in the `references` entry of `openspec/config.yaml`. Run the script

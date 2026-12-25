@@ -48,8 +48,12 @@ stateDiagram-v2
 
 | Path | Responsibility |
 |---|---|
-| `xtask/src/lib.rs` | `Archive::open` (verifies sha256 before decompressing, requires one top directory), `Archive::file`, `Archive::version`, `pinned_archive(root)`, `mismatches`, constants `RECORD`, `DATA_DIR`, `VENDORED`. |
-| `xtask/src/main.rs` | `cargo xtask vendor`: copies the `VENDORED` files from the verified archive into `data/`. Exit code 2 for usage errors, 1 for failures. |
+| `xtask/src/lib.rs` | `Archive::open` (verifies sha256 before decompressing, requires one top directory), `Archive::file`, `Archive::files`, `Archive::version`, `pinned_archive(root)`, `mismatches`, constants `RECORD`, `DATA_DIR`, `VENDORED`. |
+| `xtask/src/requirements.rs` | The test scanner, the two citation forms, the list parser, the derivation of the statuses, and the record writer. |
+| `xtask/src/requirements/tests.rs` | The unit tests and the archive-backed tests of the derivation. |
+| `xtask/src/surface.rs` | The reader of the `cargo public-api` listing, the coverage rules of CRL-001 to CRL-004, and the surface check. |
+| `xtask/src/surface/tests.rs` | The unit tests of the surface check. |
+| `xtask/src/main.rs` | `cargo xtask vendor`, `cargo xtask requirements`, and `cargo xtask surface`. Exit code 2 for usage errors, 1 for failures. |
 | `xtask/tests/cli.rs` | Runs the binary and checks usage text, exit codes and error messages. |
 
 The root package uses `xtask` as a dev-dependency, so the library tests and `cargo xtask vendor` share one archive

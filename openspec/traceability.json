@@ -195,14 +195,14 @@
     "SER-001": "not-implemented",
     "SER-004": "not-implemented",
     "SER-005": "not-implemented",
-    "SRF-001": "not-implemented",
-    "SRF-002": "not-implemented",
-    "SRF-003": "not-implemented",
+    "SRF-001": "implemented",
+    "SRF-002": "implemented",
+    "SRF-003": "implemented",
     "SRF-005": "not-implemented",
-    "SRF-010": "not-implemented",
-    "SRF-015": "not-implemented",
-    "SRF-016": "not-implemented",
-    "SRF-017": "not-implemented",
+    "SRF-010": "implemented",
+    "SRF-015": "implemented",
+    "SRF-016": "implemented",
+    "SRF-017": "implemented",
     "SRF-018": "implemented",
     "SRF-019": "implemented",
     "SRF-020": "not-offered",
@@ -214,7 +214,7 @@
     "VER-005": "implemented",
     "VER-007": "implemented",
     "VER-009": "implemented",
-    "YML-001": "not-implemented",
+    "YML-001": "implemented",
     "YML-002": "not-offered",
     "YML-003": "not-offered",
     "YML-004": "not-offered",
@@ -864,5 +864,5 @@
       "round-trip/base64-padded"
     ]
   },
-  "badge": "0.14.0+oscal.1.2.3 | 7% implemented | 100% pass (632 expected failures)"
+  "badge": "0.14.0+oscal.1.2.3 | 12% implemented | 100% pass (632 expected failures)"
 }

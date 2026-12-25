@@ -870,7 +870,7 @@ mod tests {
     /// PRS-020.01: two members with the same name are a duplicate key, and the
     /// location is the second member.
     #[test]
-    fn prs_020_01_duplicate_key() {
+    fn rejects_a_duplicate_key() {
         let error = parse_error_of(br#"{"name":1,"name":2}"#);
         assert_eq!(error.category(), Category::Parse);
         assert_eq!(error.limit(), None);
@@ -882,7 +882,7 @@ mod tests {
 
     /// PRS-020.02: names compare after the JSON escapes are decoded.
     #[test]
-    fn prs_020_02_duplicate_key_after_an_escape() {
+    fn rejects_a_duplicate_key_after_an_escape() {
         let error = parse_error_of(br#"{"name":1,"\u006eame":2}"#);
         assert_eq!(error.category(), Category::Parse);
         assert!(
@@ -954,7 +954,7 @@ mod tests {
     /// PRS-023.01: a high surrogate without a low surrogate directly after it
     /// is a lone surrogate escape.
     #[test]
-    fn prs_023_01_lone_high_surrogate() {
+    fn rejects_a_lone_high_surrogate() {
         for input in [
             &br#""\ud800""#[..],
             &br#""\ud800x""#[..],
@@ -974,7 +974,7 @@ mod tests {
     /// PRS-023.02: a low surrogate that is not the second half of a pair is a
     /// lone surrogate escape.
     #[test]
-    fn prs_023_02_lone_low_surrogate() {
+    fn rejects_a_lone_low_surrogate() {
         for input in [&br#""\udc00""#[..], &br#""a\udc00""#[..]] {
             let error = parse_error_of(input);
             assert_eq!(error.category(), Category::Parse, "{input:?}");
@@ -988,7 +988,7 @@ mod tests {
 
     /// PRS-023.03: a surrogate pair is one character, with either hex case.
     #[test]
-    fn prs_023_03_surrogate_pair() {
+    fn reads_a_surrogate_pair() {
         for input in [&br#""\ud83d\ude00""#[..], &br#""\uD83D\uDE00""#[..]] {
             match read(input).expect("surrogate pair reads") {
                 Value::String(text) => {
@@ -1021,7 +1021,7 @@ mod tests {
     /// PRS-010.02: one level more than the limit is a parse error with the
     /// limit property, in the parse category.
     #[test]
-    fn prs_010_02_depth_over_the_limit() {
+    fn rejects_depth_over_the_limit() {
         let input = "[".repeat(MAX_DEPTH + 1);
         let error = parse_error_of(input.as_bytes());
         assert_eq!(error.category(), Category::Parse);

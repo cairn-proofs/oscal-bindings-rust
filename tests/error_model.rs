@@ -12,6 +12,7 @@ use oscal_bindings::v1::{Category, Entry, Error, Version};
 fn require_error<T: std::error::Error + Send + Sync + 'static>() {}
 
 /// The public paths of design decision 1 expose the error model from `v1`.
+/// spec: VER-001
 #[test]
 fn public_error_model_is_available_from_v1() {
     require_error::<Error>();
