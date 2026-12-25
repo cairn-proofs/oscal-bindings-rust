@@ -394,12 +394,9 @@ impl Entry {
     /// stops it before it reaches a caller.
     pub(crate) fn with_departure(mut self, departure: impl Into<String>) -> Entry {
         let departure = departure.into();
-        let bytes = departure.as_bytes();
-        // `D-` and three ASCII digits take five bytes, and the prefix is
-        // ASCII, so `bytes[2..]` starts at a character boundary.
-        let valid = bytes.len() == 5
-            && bytes.starts_with(b"D-")
-            && bytes[2..].iter().all(u8::is_ascii_digit);
+        let valid = departure.strip_prefix("D-").is_some_and(|digits| {
+            digits.len() == 3 && digits.bytes().all(|digit| digit.is_ascii_digit())
+        });
         assert!(valid, "departure must be D- and three digits: {departure}");
         self.departure = Some(departure);
         self
