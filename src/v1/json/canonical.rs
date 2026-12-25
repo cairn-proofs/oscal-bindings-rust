@@ -525,4 +525,67 @@ mod tests {
             "the member at $['x']['a'] has the same name as another member of its object"
         );
     }
+
+    /// Number text that `f64` rejects, or that gives NaN or an infinity, fails.
+    #[test]
+    fn number_text_that_is_not_a_finite_double_fails() {
+        for text in ["not-a-number", "NaN", "inf", "-inf"] {
+            let error = canonical_form(&Value::Number(text.to_string()))
+                .expect_err("the number has no finite double");
+            assert_eq!(
+                error,
+                CanonicalError::Number {
+                    location: "$".to_string(),
+                    text: text.to_string(),
+                }
+            );
+        }
+    }
+
+    /// A number below the double range writes the ECMAScript value zero.
+    #[test]
+    fn underflowed_numbers_write_zero() {
+        let canonical = canonical_of(b"[1E-400,-1E-400]").expect("underflowed numbers are finite");
+        assert_eq!(canonical, "[0,0]");
+    }
+
+    /// A string of a datetime member that does not have the form stays as it
+    /// is.
+    #[test]
+    fn malformed_datetimes_stay_as_they_are() {
+        let cases = [
+            "2024-0a-02T03:04:05Z",
+            "2024-01-02T03:04:05.Z",
+            "2024-01-02T03:04:05+0000",
+            "2024-01-02T03:04:05+0a:00",
+        ];
+        for text in cases {
+            let value = Value::Object(vec![("date".to_string(), Value::String(text.to_string()))]);
+            assert_eq!(
+                canonical_form(&value).expect("the string has a canonical form"),
+                format!(r#"{{"date":"{text}"}}"#)
+            );
+        }
+    }
+
+    /// An empty array and an empty object write their two brackets.
+    #[test]
+    fn empty_containers_write_their_brackets() {
+        assert_eq!(
+            canonical_form(&Value::Array(Vec::new())).expect("an empty array has a form"),
+            "[]"
+        );
+        assert_eq!(
+            canonical_form(&Value::Object(Vec::new())).expect("an empty object has a form"),
+            "{}"
+        );
+        let value = Value::Object(vec![
+            ("a".to_string(), Value::Array(Vec::new())),
+            ("b".to_string(), Value::Object(Vec::new())),
+        ]);
+        assert_eq!(
+            canonical_form(&value).expect("the object has a canonical form"),
+            r#"{"a":[],"b":{}}"#
+        );
+    }
 }

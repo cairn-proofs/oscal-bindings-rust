@@ -52,7 +52,7 @@ Decision numbers refer to `design.md`.
   each path in the layout block of `DEVELOPING.md` exists in the working tree, and that
   `git diff AGENTS.md` changes no line between `<!-- BEGIN oscal-bindings-specs -->` and
   `<!-- END oscal-bindings-specs -->`.
-- [ ] 4.2 Verify that `cargo fmt --all --check`,
+- [x] 4.2 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo deny check` each
   exit 0. Verify that `cargo +1.85 build --workspace --locked` exits 0 with no warning, and that
   `cargo +1.85 test -p oscal-bindings --lib --locked v1::json::canonical` and
@@ -60,6 +60,6 @@ Decision numbers refer to `design.md`.
   `RUSTFLAGS='--cfg fuzzing' cargo build -p oscal-bindings --locked --target-dir target/fuzzing-check`
   exits 0 and prints no warning, and that `cargo +nightly fuzz build --sanitizer none read_json`
   exits 0 and leaves `fuzz/Cargo.lock` as task 1.1 wrote it.
-- [ ] 4.3 Verify that `mise run check-binding` prints `binding check: ok`, and that
+- [x] 4.3 Verify that `mise run check-binding` prints `binding check: ok`, and that
   `git diff --exit-code openspec/traceability.json docs/conformance.md docs/limits.md` exits 0
   (decision 13).

@@ -188,4 +188,20 @@ mod tests {
         let input = vec![b'a'; 100];
         assert_eq!(digest(&[&input[..30], &input[30..]]), digest(&[&input]));
     }
+
+    /// Each two-part split of a message gives the digest of the whole message.
+    #[test]
+    fn each_split_of_a_message_gives_the_same_digest() {
+        for length in 0..=130usize {
+            let message: Vec<u8> = (0..length).map(|index| (index % 251) as u8).collect();
+            let whole = digest(&[&message]);
+            for split in 0..=length {
+                assert_eq!(
+                    digest(&[&message[..split], &message[split..]]),
+                    whole,
+                    "length {length}, split {split}"
+                );
+            }
+        }
+    }
 }
