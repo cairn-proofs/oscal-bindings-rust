@@ -135,6 +135,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`. |
 | `xtask/src/requirements.rs` | The test scanner, the derivation of `requirements`, and the record writer. |
 | `xtask/src/surface.rs` | The reader of the public-api listing and the surface check. |
+| `xtask/tests/record.rs` | The test that runs the binding checker of the pinned archive. |
 | `data/` | Vendored files of the pinned archive. Never edit by hand; `cargo xtask vendor` writes them. |
 | `conformance/expected-failures.txt` | The expected failures of this binding, one case identifier and a reason on each line (VER-007). |
 | `conformance/not-offered.txt` | The conditional requirements that this binding does not offer, one identifier and a reason on each line. |

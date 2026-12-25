@@ -42,6 +42,7 @@ xtask/src/requirements/tests.rs  the unit tests and the archive-backed tests of 
 xtask/src/surface.rs    the reader of the public-api listing and the surface check
 xtask/src/surface/tests.rs  the unit tests of the surface check
 xtask/src/main.rs     cargo xtask vendor, cargo xtask requirements, cargo xtask surface
+xtask/tests/record.rs  the test that runs the binding checker of the pinned archive
 ```
 
 The paths below `data/` repeat the paths below the top directory of the pinned archive. `cargo xtask vendor` writes

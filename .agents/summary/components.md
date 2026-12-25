@@ -55,6 +55,7 @@ stateDiagram-v2
 | `xtask/src/surface/tests.rs` | The unit tests of the surface check. |
 | `xtask/src/main.rs` | `cargo xtask vendor`, `cargo xtask requirements`, and `cargo xtask surface`. Exit code 2 for usage errors, 1 for failures. |
 | `xtask/tests/cli.rs` | Runs the binary and checks usage text, exit codes and error messages. |
+| `xtask/tests/record.rs` | Runs the binding checker of the pinned archive over the working tree. |
 
 The root package uses `xtask` as a dev-dependency, so the library tests and `cargo xtask vendor` share one archive
 reader.
