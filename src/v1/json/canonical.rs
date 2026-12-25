@@ -232,29 +232,15 @@ fn normalize_datetime(text: &str) -> Option<String> {
     }
 
     let offset_start = cursor;
-    match bytes.get(cursor) {
-        None => {}
-        Some(&b'Z') => {
-            cursor += 1;
-            if cursor != bytes.len() {
-                return None;
-            }
-        }
-        Some(&b'+') | Some(&b'-') => {
-            if bytes.len() != cursor + 6
-                || !bytes[cursor + 1].is_ascii_digit()
-                || !bytes[cursor + 2].is_ascii_digit()
-                || bytes[cursor + 3] != b':'
-                || !bytes[cursor + 4].is_ascii_digit()
-                || !bytes[cursor + 5].is_ascii_digit()
-            {
-                return None;
-            }
-            cursor = bytes.len();
-        }
-        Some(_) => return None,
+    match &bytes[cursor..] {
+        [] | [b'Z'] => {}
+        [b'+' | b'-', hour1, hour2, b':', minute1, minute2]
+            if hour1.is_ascii_digit()
+                && hour2.is_ascii_digit()
+                && minute1.is_ascii_digit()
+                && minute2.is_ascii_digit() => {}
+        _ => return None,
     }
-    debug_assert_eq!(cursor, bytes.len());
 
     let mut normalized = String::with_capacity(text.len());
     normalized.push_str(&text[..19]);
@@ -264,13 +250,10 @@ fn normalize_datetime(text: &str) -> Option<String> {
             normalized.push_str(significant);
         }
     }
-    if offset_start < bytes.len() {
-        let offset = &text[offset_start..];
-        if offset == "+00:00" || offset == "-00:00" {
-            normalized.push('Z');
-        } else {
-            normalized.push_str(offset);
-        }
+    match &text[offset_start..] {
+        "" => {}
+        "+00:00" | "-00:00" => normalized.push('Z'),
+        offset => normalized.push_str(offset),
     }
     Some(normalized)
 }
