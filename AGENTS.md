@@ -128,6 +128,8 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/json.rs`, `json/read.rs`, `json/location.rs` | Crate-private JSON tree, reader and RFC 9535 location rendering. No public operation calls them yet. |
 | `src/v1/json/canonical.rs` | Crate-private canonical form of `docs/canonical-json.md` of the pinned archive and RFC 8785. |
 | `src/v1/json/tests.rs` | Corpus tests, canonical form tests, small-stack tests, the `docs/limits.md` test, and the ignored benchmark. |
+| `src/v1/pattern.rs`, `pattern/translate.rs` | The pattern translator, the compiled pattern and the cache of `docs/regex.md`. |
+| `src/v1/pattern/tests.rs` | The PRS-007 scenario-vector tests and the archive tests of the patterns. |
 | `src/v1/corpus.rs` | The corpus runner: it selects the cases, runs the adapters and reconciles the run with the file and the record. |
 | `src/v1/corpus/tests.rs` | The unit tests of the runner and the archive-backed corpus run. |
 | `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID version 5, the two namespace constants, and SHA-1. |

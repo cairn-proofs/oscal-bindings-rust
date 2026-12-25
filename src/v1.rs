@@ -24,6 +24,15 @@ pub(crate) mod json;
     not(test),
     expect(
         dead_code,
+        reason = "the schema check and the constraint manifest of later issues match patterns"
+    )
+)]
+pub(crate) mod pattern;
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
         reason = "the back-matter builder and profile resolution of later issues derive identifiers"
     )
 )]
