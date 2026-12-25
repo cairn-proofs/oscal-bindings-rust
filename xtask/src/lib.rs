@@ -80,8 +80,13 @@ impl Archive {
             if !entry_type.is_file() && !entry_type.is_dir() {
                 continue;
             }
+            // A regular file at the root of the archive has no top directory.
+            // Only a directory entry or a file below a top directory names one.
+            if entry_type.is_file() && rest.is_empty() {
+                continue;
+            }
             top_dirs.insert(top.clone());
-            if entry_type.is_file() && !rest.is_empty() {
+            if entry_type.is_file() {
                 let mut contents = Vec::new();
                 entry
                     .read_to_end(&mut contents)
@@ -233,6 +238,48 @@ mod tests {
         encoder.finish().expect("the gzip stream finishes")
     }
 
+    /// Builds a gzip tar archive from `(path, contents)` entries.
+    fn tar_gz(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        for (path, contents) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(contents.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, path, *contents)
+                .expect("the in-memory tar accepts the entry");
+        }
+        gzip(&builder.into_inner().expect("the tar finishes"))
+    }
+
+    /// Returns `VERSION` of an archive that holds only `pkg/VERSION`.
+    fn version_of(contents: &[u8]) -> Result<String, String> {
+        let bytes = tar_gz(&[("pkg/VERSION", contents)]);
+        let archive = Archive::open(&bytes, &sha256_hex(&bytes)).expect("the pin matches");
+        archive.version().map(str::to_string)
+    }
+
+    /// Creates an empty temporary directory that is unique to the test.
+    fn temp_root(name: &str) -> std::path::PathBuf {
+        let root = env::temp_dir().join(format!(
+            "oscal-bindings-xtask-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("the temporary directory is created");
+        root
+    }
+
+    /// Writes `text` as the record below `root`.
+    fn write_record(root: &Path, text: &str) -> std::path::PathBuf {
+        let record = root.join(RECORD);
+        fs::create_dir_all(record.parent().expect("the record has a parent"))
+            .expect("the record directory is created");
+        fs::write(&record, text).expect("the record is written");
+        record
+    }
+
     #[test]
     fn open_accepts_the_matching_sha256() {
         let bytes = archive_bytes();
@@ -364,5 +411,144 @@ mod tests {
             messages.iter().any(|message| message.contains(VENDORED[0])),
             "{messages:?}"
         );
+    }
+
+    #[test]
+    fn sha256_hex_matches_a_known_digest() {
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+
+    #[test]
+    fn open_checks_the_hash_before_it_reads_the_archive() {
+        let bytes = b"not a gzip stream";
+        let pin = "00".repeat(32);
+        let error = Archive::open(bytes, &pin).err().expect("the pin differs");
+        assert!(error.contains("sha256"), "{error}");
+        assert!(error.contains(&pin), "{error}");
+        assert!(!error.contains("cannot read the archive"), "{error}");
+    }
+
+    #[test]
+    fn open_rejects_bytes_that_are_not_a_gzip_archive() {
+        let bytes = b"not a gzip stream";
+        let error = Archive::open(bytes, &sha256_hex(bytes))
+            .err()
+            .expect("the bytes are not gzip");
+        assert!(
+            error.contains("cannot read the archive entries")
+                || error.contains("cannot read an archive entry"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn open_rejects_an_archive_with_no_top_directory() {
+        let bytes = tar_gz(&[("VERSION", b"1.2.3\n")]);
+        let error = Archive::open(&bytes, &sha256_hex(&bytes))
+            .err()
+            .expect("a root file is not a top directory");
+        assert!(error.contains("0 top directories"), "{error}");
+    }
+
+    #[test]
+    fn version_removes_a_crlf_line_end() {
+        assert_eq!(
+            version_of(b"0.14.0+oscal.1.2.3\r\n").expect("VERSION is present"),
+            "0.14.0+oscal.1.2.3"
+        );
+    }
+
+    #[test]
+    fn version_keeps_text_without_a_line_end() {
+        assert_eq!(
+            version_of(b"0.14.0+oscal.1.2.3").expect("VERSION is present"),
+            "0.14.0+oscal.1.2.3"
+        );
+    }
+
+    #[test]
+    fn version_rejects_a_missing_version() {
+        let bytes = tar_gz(&[("pkg/other", b"contents\n")]);
+        let archive = Archive::open(&bytes, &sha256_hex(&bytes)).expect("the pin matches");
+        let error = archive.version().expect_err("the archive has no VERSION");
+        assert!(error.contains("has no VERSION"), "{error}");
+    }
+
+    #[test]
+    fn version_rejects_a_non_utf8_version() {
+        let error = version_of(b"\xff\xfe").expect_err("VERSION is not UTF-8");
+        assert!(error.contains("VERSION is not UTF-8"), "{error}");
+    }
+
+    #[test]
+    fn version_rejects_an_empty_version() {
+        for contents in [b"".as_slice(), b"\n", b"\r\n"] {
+            let error = version_of(contents).expect_err("VERSION is empty");
+            assert!(error.contains("VERSION is empty"), "{error}");
+        }
+    }
+
+    #[test]
+    fn pinned_archive_names_a_missing_record() {
+        let root = temp_root("missing-record");
+        let error = pinned_archive(&root).err().expect("the record is missing");
+        let record = root.join(RECORD).display().to_string();
+        assert!(error.contains(&record), "{error}");
+        assert!(error.contains("cannot be read"), "{error}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pinned_archive_rejects_a_record_that_is_not_json() {
+        let root = temp_root("not-json");
+        let record = write_record(&root, "{not json");
+        let error = pinned_archive(&root).err().expect("the record is not JSON");
+        assert!(error.contains(&record.display().to_string()), "{error}");
+        assert!(error.contains("is not JSON"), "{error}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pinned_archive_requires_a_string_pin_sha256() {
+        let root = temp_root("no-pin-sha256");
+        for text in ["{}", r#"{"pin":{"sha256":7}}"#] {
+            write_record(&root, text);
+            let error = pinned_archive(&root)
+                .err()
+                .expect("pin.sha256 is not a string");
+            assert!(error.contains("has no string pin.sha256"), "{error}");
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn mismatches_names_each_copy_that_differs() {
+        let bytes = archive_bytes();
+        let archive = Archive::open(&bytes, &sha256_hex(&bytes)).expect("the pin matches");
+        let messages = mismatches(&archive, |copy| {
+            let path = copy.strip_prefix("data/").expect("the copy is below data/");
+            let mut contents = archive
+                .file(path)
+                .expect("each copy is in the archive")
+                .to_vec();
+            contents[0] ^= 1;
+            Ok(contents)
+        });
+        assert_eq!(messages.len(), VENDORED.len(), "{messages:?}");
+        for path in VENDORED {
+            assert!(
+                messages.iter().any(|message| {
+                    message.contains(&format!("data/{path}")) && message.contains("differs")
+                }),
+                "{messages:?}"
+            );
+        }
     }
 }
