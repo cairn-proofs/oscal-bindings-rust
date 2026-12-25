@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use xtask::Archive;
 
+use super::super::{Category, Error};
 use super::read::{DUPLICATE_KEY, INVALID_UTF8, LONE_SURROGATE, UNEXPECTED_END};
 use super::{MAX_DEPTH, MAX_DEPTH_LIMIT, Value, read};
 
@@ -42,7 +43,7 @@ fn corpus_file<'a>(archive: &'a Archive, directory: &str, name: &str) -> &'a [u8
 }
 
 /// Returns the error of `bytes`, and fails when the input reads.
-fn parse_error_of(bytes: &[u8]) -> super::super::Error {
+fn parse_error_of(bytes: &[u8]) -> Error {
     match read(bytes) {
         Ok(value) => panic!("input reads as {value:?}"),
         Err(error) => error,
@@ -149,7 +150,7 @@ fn deep_input_fails_on_a_small_stack() {
         .spawn(|| {
             let input = "[".repeat(100_000);
             let error = parse_error_of(input.as_bytes());
-            assert_eq!(error.category(), super::super::Category::Parse);
+            assert_eq!(error.category(), Category::Parse);
             assert_eq!(error.limit(), Some(MAX_DEPTH_LIMIT));
         })
         .expect("spawn the small-stack thread")

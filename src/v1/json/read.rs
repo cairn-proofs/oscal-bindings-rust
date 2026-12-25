@@ -130,10 +130,7 @@ pub(crate) fn read(input: &[u8]) -> Result<Value, Error> {
     loop {
         match state {
             State::Value => {
-                skip_whitespace(bytes, &mut pos);
-                if pos >= bytes.len() {
-                    return Err(end_error(bytes.len(), &current_location(&stack)));
-                }
+                skip_whitespace_to_token(bytes, &mut pos, &stack)?;
                 match bytes[pos] {
                     b'[' => {
                         open_frame(&stack, pos)?;
@@ -148,36 +145,22 @@ pub(crate) fn read(input: &[u8]) -> Result<Value, Error> {
                         state = State::ObjectFirst;
                     }
                     b'"' => {
-                        let value = match parse_string(text, &mut pos) {
-                            Ok(string) => Value::String(string),
-                            Err(problem) => {
-                                return Err(
-                                    problem.into_error(bytes.len(), &current_location(&stack))
-                                );
-                            }
+                        let string = parse_string(text, &mut pos).map_err(|problem| {
+                            problem.into_error(bytes.len(), &current_location(&stack))
+                        })?;
+                        attach(&mut stack, &mut root, Value::String(string));
+                        state = State::AfterValue;
+                    }
+                    b't' | b'f' | b'n' => {
+                        let (literal, value) = match bytes[pos] {
+                            b't' => ("true", Value::Bool(true)),
+                            b'f' => ("false", Value::Bool(false)),
+                            _ => ("null", Value::Null),
                         };
+                        parse_literal(text, &mut pos, literal).map_err(|problem| {
+                            problem.into_error(bytes.len(), &current_location(&stack))
+                        })?;
                         attach(&mut stack, &mut root, value);
-                        state = State::AfterValue;
-                    }
-                    b't' => {
-                        parse_literal(text, &mut pos, "true").map_err(|problem| {
-                            problem.into_error(bytes.len(), &current_location(&stack))
-                        })?;
-                        attach(&mut stack, &mut root, Value::Bool(true));
-                        state = State::AfterValue;
-                    }
-                    b'f' => {
-                        parse_literal(text, &mut pos, "false").map_err(|problem| {
-                            problem.into_error(bytes.len(), &current_location(&stack))
-                        })?;
-                        attach(&mut stack, &mut root, Value::Bool(false));
-                        state = State::AfterValue;
-                    }
-                    b'n' => {
-                        parse_literal(text, &mut pos, "null").map_err(|problem| {
-                            problem.into_error(bytes.len(), &current_location(&stack))
-                        })?;
-                        attach(&mut stack, &mut root, Value::Null);
                         state = State::AfterValue;
                     }
                     b'-' | b'0'..=b'9' => {
@@ -202,10 +185,7 @@ pub(crate) fn read(input: &[u8]) -> Result<Value, Error> {
                 }
             }
             State::ArrayFirst => {
-                skip_whitespace(bytes, &mut pos);
-                if pos >= bytes.len() {
-                    return Err(end_error(bytes.len(), &current_location(&stack)));
-                }
+                skip_whitespace_to_token(bytes, &mut pos, &stack)?;
                 if bytes[pos] == b']' {
                     pos += 1;
                     let items = pop_array(&mut stack);
@@ -216,10 +196,7 @@ pub(crate) fn read(input: &[u8]) -> Result<Value, Error> {
                 }
             }
             State::ObjectFirst => {
-                skip_whitespace(bytes, &mut pos);
-                if pos >= bytes.len() {
-                    return Err(end_error(bytes.len(), &current_location(&stack)));
-                }
+                skip_whitespace_to_token(bytes, &mut pos, &stack)?;
                 if bytes[pos] == b'}' {
                     pos += 1;
                     let object = pop_object(&mut stack);
@@ -230,10 +207,7 @@ pub(crate) fn read(input: &[u8]) -> Result<Value, Error> {
                 }
             }
             State::ObjectName => {
-                skip_whitespace(bytes, &mut pos);
-                if pos >= bytes.len() {
-                    return Err(end_error(bytes.len(), &current_location(&stack)));
-                }
+                skip_whitespace_to_token(bytes, &mut pos, &stack)?;
                 if bytes[pos] != b'"' {
                     return Err(parse_error(
                         UNEXPECTED_CHARACTER,
@@ -242,21 +216,15 @@ pub(crate) fn read(input: &[u8]) -> Result<Value, Error> {
                     ));
                 }
                 let name_offset = pos;
-                let name = match parse_string(text, &mut pos) {
-                    Ok(name) => name,
-                    Err(problem) => {
-                        return Err(problem.into_error(bytes.len(), &current_location(&stack)));
-                    }
-                };
+                let name = parse_string(text, &mut pos).map_err(|problem| {
+                    problem.into_error(bytes.len(), &current_location(&stack))
+                })?;
                 // The name is complete, so a problem in the colon or in the
                 // value has the location of the member.
                 if let Some(Frame::Object(object)) = stack.last_mut() {
                     object.pending = Some((name, name_offset));
                 }
-                skip_whitespace(bytes, &mut pos);
-                if pos >= bytes.len() {
-                    return Err(end_error(bytes.len(), &current_location(&stack)));
-                }
+                skip_whitespace_to_token(bytes, &mut pos, &stack)?;
                 if bytes[pos] != b':' {
                     return Err(parse_error(
                         UNEXPECTED_CHARACTER,
@@ -278,10 +246,7 @@ pub(crate) fn read(input: &[u8]) -> Result<Value, Error> {
                         None => Err(end_error(bytes.len(), &Location::root())),
                     };
                 }
-                skip_whitespace(bytes, &mut pos);
-                if pos >= bytes.len() {
-                    return Err(end_error(bytes.len(), &current_location(&stack)));
-                }
+                skip_whitespace_to_token(bytes, &mut pos, &stack)?;
                 match stack.last() {
                     Some(Frame::Array(_)) => match bytes[pos] {
                         b',' => {
@@ -334,6 +299,15 @@ fn skip_whitespace(bytes: &[u8], pos: &mut usize) {
     }
 }
 
+/// Advances `pos` over white space, or gives the end error when no token follows.
+fn skip_whitespace_to_token(bytes: &[u8], pos: &mut usize, stack: &[Frame]) -> Result<(), Error> {
+    skip_whitespace(bytes, pos);
+    if *pos >= bytes.len() {
+        return Err(end_error(bytes.len(), &current_location(stack)));
+    }
+    Ok(())
+}
+
 /// Checks the depth limit before the reader opens an array or an object.
 ///
 /// `stack` holds the open containers, so its length is the depth of the new
@@ -379,7 +353,6 @@ fn attach(stack: &mut [Frame], root: &mut Option<Value>, value: Value) {
         None => *root = Some(value),
         Some(Frame::Array(items)) => items.push(value),
         Some(Frame::Object(object)) => {
-            debug_assert!(object.pending.is_some(), "a member value has a member name");
             if let Some((name, offset)) = object.pending.take() {
                 object.members.push((name, value));
                 object.name_offsets.push(offset);

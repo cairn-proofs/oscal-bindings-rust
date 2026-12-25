@@ -34,7 +34,7 @@ pub(crate) struct Location<'a> {
 impl<'a> Location<'a> {
     /// Returns the location of the root, which has no step and renders as `$`.
     pub(crate) fn root() -> Location<'a> {
-        Location { steps: Vec::new() }
+        Location::default()
     }
 
     /// Adds `step` at the end of the path.
