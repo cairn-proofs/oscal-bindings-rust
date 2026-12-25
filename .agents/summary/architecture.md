@@ -69,3 +69,5 @@ graph TD
 4. An ignored benchmark, `read_time_grows_linearly`, that checks linear read time on generated inputs.
 5. A 300-second libFuzzer run, `mise run fuzz`.
 6. The binding checker over `openspec/traceability.json`, in CI and in the pre-commit hook.
+7. `mise run surface`, which lists the public API on the pinned nightly and checks it against `operations` of the
+   record. The CI job `surface` runs it.

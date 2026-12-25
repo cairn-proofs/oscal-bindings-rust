@@ -133,8 +133,12 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID version 5, the two namespace constants, and SHA-1. |
 | `src/fuzzing.rs`, `fuzz/` | Fuzz entry point (`--cfg fuzzing` only) and the libFuzzer crate. `fuzz/` is its own workspace. |
 | `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`. |
+| `xtask/src/requirements.rs` | The test scanner, the derivation of `requirements`, and the record writer. |
+| `xtask/src/surface.rs` | The reader of the public-api listing and the surface check. |
+| `xtask/tests/record.rs` | The test that runs the binding checker of the pinned archive. |
 | `data/` | Vendored files of the pinned archive. Never edit by hand; `cargo xtask vendor` writes them. |
 | `conformance/expected-failures.txt` | The expected failures of this binding, one case identifier and a reason on each line (VER-007). |
+| `conformance/not-offered.txt` | The conditional requirements that this binding does not offer, one identifier and a reason on each line. |
 | `openspec/traceability.json`, `docs/conformance.md` | Record and its report. The checker with `--write` refreshes `badge` and the report. |
 | `docs/limits.md` | Every documented limit. A limit that is not in this table does not exist. |
 
@@ -148,7 +152,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
    `json.rs`, `error.rs`). The first public use makes the attribute unfulfilled, and `-D warnings` then fails. Remove the
    attribute in the same change.
 4. A new public operation needs an `operations` entry in `openspec/traceability.json` and, for a limit it uses, a row
-   update in `docs/limits.md`.
+   update in `docs/limits.md`. `mise run surface` fails for a public item with no entry.
 5. `.githooks/pre-commit` needs `core.hooksPath` set to `.githooks`, `node`, `openspec`, and `OSCAL_SPECS_ARCHIVE`.
 6. The pin move is described in `DEVELOPING.md`. This binding runs the install script without `--openspec` and sets the
    store id in `openspec/config.yaml` by hand.
@@ -156,6 +160,9 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
    line of each case that the adapter runs and that passes, and replaces the line of each case that runs and fails as
    an accepted defect with the reason for the failure. The first adapter removes the `expect(dead_code)` attribute of
    `Case::value`.
+8. `cargo xtask requirements` writes `requirements` of `openspec/traceability.json`. A test cites a requirement in its
+   name or in a `/// spec:` line. Never edit a status by hand. Run the command, then
+   `mise run check-binding --write`, and commit the record and `docs/conformance.md`.
 
 ## Custom Instructions
 <!-- This section is for human and agent-maintained operational knowledge.

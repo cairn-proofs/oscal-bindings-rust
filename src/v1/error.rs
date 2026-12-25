@@ -481,6 +481,7 @@ mod tests {
 
     /// The tree of ERR-009 has exactly one edge, from document-type mismatch
     /// to parse error.
+    /// spec: ERR-001
     #[test]
     fn tree_has_one_edge() {
         for (index, category) in ALL.into_iter().enumerate() {

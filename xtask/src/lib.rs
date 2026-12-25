@@ -6,6 +6,9 @@
 //! of the archive. It writes nothing. Each failure is one message, because each
 //! caller only prints the message and then stops.
 
+pub mod requirements;
+pub mod surface;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::Write as _;
@@ -107,6 +110,17 @@ impl Archive {
     /// archive has no regular file at that path.
     pub fn file(&self, path: &str) -> Option<&[u8]> {
         self.files.get(path).map(Vec::as_slice)
+    }
+
+    /// Iterates over the path and the bytes of each regular file, in path order.
+    ///
+    /// The paths are below the one top directory of the archive, as for
+    /// [`Archive::file`]. The iterator borrows the archive, and the archive
+    /// owns the bytes.
+    pub fn files(&self) -> impl Iterator<Item = (&str, &[u8])> {
+        self.files
+            .iter()
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
     }
 
     /// Returns the text of `VERSION` without its one line end.
@@ -291,6 +305,29 @@ mod tests {
         assert_eq!(
             archive.file(VENDORED[0]).expect("the schema is present"),
             b"contents of schemas/1.2.3/oscal_complete_schema.json\n"
+        );
+    }
+
+    /// `files` lists each regular file with its bytes, in path order.
+    #[test]
+    fn files_lists_each_regular_file() {
+        let entries: &[(&str, &[u8])] = &[
+            ("pkg/b.txt", b"b"),
+            ("pkg/a.txt", b"a"),
+            ("pkg/dir/c.txt", b"c"),
+            ("pkg/VERSION", b"1.0.0\n"),
+        ];
+        let bytes = tar_gz(entries);
+        let archive = Archive::open(&bytes, &sha256_hex(&bytes)).expect("the pin matches");
+        let files: Vec<(&str, &[u8])> = archive.files().collect();
+        assert_eq!(
+            files,
+            vec![
+                ("VERSION", &b"1.0.0\n"[..]),
+                ("a.txt", &b"a"[..]),
+                ("b.txt", &b"b"[..]),
+                ("dir/c.txt", &b"c"[..]),
+            ]
         );
     }
 

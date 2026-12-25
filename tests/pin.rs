@@ -18,6 +18,7 @@ fn pinned_archive() -> Archive {
 }
 
 /// `SPEC_VERSION` is the `VERSION` of the archive (VER-009.01, VER-009.03).
+/// spec: VER-009.01, VER-009.03
 #[test]
 fn spec_version_is_the_pinned_version() {
     let archive = pinned_archive();
@@ -29,6 +30,7 @@ fn spec_version_is_the_pinned_version() {
 
 /// `OSCAL_RELEASE` is the release that `VERSION` of the archive names
 /// (VER-002).
+/// spec: VER-002
 #[test]
 fn oscal_release_is_the_release_of_the_pinned_version() {
     let archive = pinned_archive();
@@ -42,6 +44,7 @@ fn oscal_release_is_the_release_of_the_pinned_version() {
 }
 
 /// Each copy below `data/` is byte for byte its file in the archive (VER-005).
+/// spec: VER-005
 #[test]
 fn vendored_copies_are_the_archive_files() {
     let archive = pinned_archive();

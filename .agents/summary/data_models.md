@@ -80,7 +80,7 @@ classDiagram
 | `format` | Record format number. |
 | `pin.archive`, `pin.sha256` | URL of the release asset and the content hash of the pinned archive. |
 | `operations` | One entry for each public operation: `name` (Rust path) and `requirements` (contract ids). |
-| `requirements` | A status for each requirement of the pinned index: `implemented`, `not-implemented` or `not-offered`. |
+| `requirements` | A status for each requirement of the pinned index: `implemented`, `not-implemented` or `not-offered`. `cargo xtask requirements` derives it from the tests and `conformance/not-offered.txt`. |
 | `corpus` | `cases`, `failed` and `expected` of the pinned corpus (SRF-019). The checker writes it from the results file. |
 | `badge` | Text for the README badge. The checker rewrites it. |
 

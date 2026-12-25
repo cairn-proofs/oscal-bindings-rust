@@ -106,7 +106,7 @@ mod tests {
 
     /// The two key examples of BMB-004 give their stated identifiers.
     #[test]
-    fn bmb_004_keys_give_their_identifiers() {
+    fn keys_give_their_identifiers() {
         let cases = [
             (
                 "https://example.org/policies/access-control",

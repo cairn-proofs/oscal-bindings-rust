@@ -60,6 +60,8 @@ classDiagram
 | Command | Effect |
 |---|---|
 | `cargo xtask vendor` | Writes `data/**` from the pinned archive. Needs `OSCAL_SPECS_ARCHIVE`. |
+| `cargo xtask requirements` | Derives `requirements` from the test citations and `conformance/not-offered.txt`, and writes it. Needs the archive. |
+| `mise run surface` | Lists the public API with `cargo public-api` on the pinned nightly, then checks it against `operations`. |
 | `mise run archive` | Downloads `pin.archive`, checks the sha256, writes `.cache/oscal-bindings-specs.tar.gz`. |
 | `mise run check-binding [--write]` | Runs the binding checker from the archive on the working tree. `--write` refreshes `badge` and `docs/conformance.md`. |
 | `mise run fuzz` | 300-second libFuzzer run of `read_json`. Needs nightly Rust and `cargo-fuzz`. |

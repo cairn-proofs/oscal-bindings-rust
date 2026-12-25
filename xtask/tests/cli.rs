@@ -84,6 +84,67 @@ fn extra_argument_prints_usage_and_exits_2() {
     );
 }
 
+/// An extra argument of `requirements` prints the usage and exits 2.
+#[test]
+fn requirements_with_an_argument_prints_usage_and_exits_2() {
+    let output = xtask()
+        .args(["requirements", "extra"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("usage: cargo xtask vendor"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// `surface` without a listing prints the usage and exits 2.
+#[test]
+fn surface_without_a_listing_prints_usage_and_exits_2() {
+    let output = xtask()
+        .arg("surface")
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("usage: cargo xtask vendor"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// `surface` with a missing listing exits 1 and names the path.
+#[test]
+fn surface_with_a_missing_listing_exits_1_and_names_the_path() {
+    let missing = temp_path("missing-listing");
+    let _ = fs::remove_file(&missing);
+    let output = xtask()
+        .arg("surface")
+        .arg(&missing)
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(error.contains(&missing.display().to_string()), "{error}");
+    assert!(error.contains("cannot be read"), "{error}");
+}
+
+/// `surface` with an extra argument prints the usage and exits 2.
+#[test]
+fn surface_with_an_extra_argument_prints_usage_and_exits_2() {
+    let output = xtask()
+        .args(["surface", "one", "two"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("usage: cargo xtask vendor"),
+        "{}",
+        stderr(&output)
+    );
+}
+
 #[test]
 fn vendor_without_an_archive_env_exits_1_and_names_the_variable() {
     let output = xtask()

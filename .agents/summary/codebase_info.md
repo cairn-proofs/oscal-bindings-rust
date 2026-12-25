@@ -27,11 +27,11 @@
 graph TD
     Root[repository root]
     Root --> Src["src/ — library crate oscal_bindings"]
-    Root --> Xtask["xtask/ — archive reader and cargo xtask vendor"]
+    Root --> Xtask["xtask/ — archive reader, status derivation and cargo xtask"]
     Root --> Tests["tests/ — integration tests"]
     Root --> Fuzz["fuzz/ — separate workspace, libFuzzer target"]
     Root --> Data["data/ — vendored files of the pinned archive"]
-    Root --> Conformance["conformance/ — expected failures of this binding"]
+    Root --> Conformance["conformance/ — expected failures and not-offered requirements"]
     Root --> Spec["openspec/ — traceability record, ledger, archived changes"]
     Root --> Docs["docs/ — conformance report, limits table"]
     Root --> Ci[".github/workflows and .githooks"]
@@ -49,6 +49,8 @@ graph TD
 - `data/**` comes from `cargo xtask vendor`, byte for byte from the pinned archive. `.gitattributes` marks it `-text`.
 - `docs/conformance.md`, the `corpus` member and the `badge` field of `openspec/traceability.json` come from the binding
   checker with `--write`. Do not edit them by hand.
+- The `requirements` member of `openspec/traceability.json` comes from `cargo xtask requirements`. Do not edit a
+  status by hand.
 - `target/corpus-results.json` comes from a full run of `v1::corpus`. The checker reads it with
   `--write --results target/corpus-results.json`. Git ignores `target/`.
 - `.cache/oscal-bindings-specs.tar.gz` comes from `mise run archive`. Git ignores `.cache/`.

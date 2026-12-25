@@ -324,6 +324,7 @@ fn reconcile_applies_each_rule() {
 /// A missing archive is a failure, never a skip. A full run writes the results
 /// file and compares the `corpus` member of the record. A run selected by
 /// `OSCAL_CORPUS_CASES` does neither.
+/// spec: VER-007, SRF-018.01, SRF-019
 #[test]
 fn corpus_matches_the_record() {
     run_corpus();
