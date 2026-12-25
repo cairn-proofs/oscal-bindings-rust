@@ -3,7 +3,8 @@
 ## Library crate
 
 `[dependencies]` of `oscal-bindings` holds `ryu-js` 1.0.4 for the ECMAScript number format of
-RFC 8785. The standard library writes the RFC 8785 sample `43143ff3c1cb0959` as
+RFC 8785 and `regex` 1.13.2 for the patterns of PRS-007 and CNS-010 (`docs/regex.md`).
+The standard library writes the RFC 8785 sample `43143ff3c1cb0959` as
 `1424953923781206.3`. RFC 8785 requires `1424953923781206.2`, which `ryu-js` gives. Keep the dependency set
 unchanged unless a requirement demands otherwise. `include` in `Cargo.toml` limits the published package to `src/`,
 `data/`, `LICENSE`, `NOTICE` and `README.md`. CI checks that the package list holds the schema and both manifest files.

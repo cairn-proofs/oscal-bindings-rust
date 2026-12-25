@@ -22,6 +22,9 @@ src/v1/json/canonical.rs  the canonical JSON form and its unit tests
 src/v1/json/location.rs  Step, Location and the RFC 9535 Normalized Path rendering
 src/v1/json/read.rs   the JSON reader and its unit tests
 src/v1/json/tests.rs  the archive tests, the canonical form tests, the small-stack tests and the benchmark
+src/v1/pattern.rs     the pattern translator, the compiled pattern and the cache
+src/v1/pattern/translate.rs  the translator of the two pattern dialects and its unit tests
+src/v1/pattern/tests.rs  the behavior tests and the archive tests of the patterns
 src/v1/corpus.rs     the corpus runner: selection, expected failures and the results file
 src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run
 src/v1/uuid.rs        UUID version 5 and the two namespace constants
@@ -30,6 +33,7 @@ src/fuzzing.rs        the entry point of the fuzz target, in a --cfg fuzzing bui
 conformance/expected-failures.txt  the expected failures of this binding (VER-007)
 conformance/not-offered.txt  the conditional requirements that this binding does not offer
 docs/limits.md        the limits of the binding and their operations
+docs/regex.md         the mapping of the two pattern dialects and the size limit
 fuzz/Cargo.toml       the fuzz crate, its own workspace, not a member of the root
 fuzz/Cargo.lock       committed
 fuzz/.gitignore       target, corpus, artifacts and coverage

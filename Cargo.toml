@@ -21,6 +21,7 @@ repository.workspace = true
 
 [dependencies]
 ryu-js = "1.0.4"
+regex = "1.13.2"
 
 [dev-dependencies]
 xtask = { path = "xtask" }
