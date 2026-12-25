@@ -15,7 +15,8 @@ Cargo.toml            workspace root and the package oscal-bindings
 Cargo.lock            committed
 .cargo/config.toml    alias: cargo xtask = cargo run --package xtask --
 src/lib.rs            #![forbid(unsafe_code)], pub mod v1
-src/v1.rs             OSCAL_RELEASE, SPEC_VERSION
+src/v1.rs             OSCAL_RELEASE, SPEC_VERSION, re-exports of the error model
+src/v1/error.rs       Category, Error, Entry, Version and their unit tests
 data/                 the vendored files of the pinned archive, byte for byte
 tests/pin.rs          the tests that compare the crate with the pinned archive
 xtask/src/lib.rs      archive reader, VENDORED list, mismatch check
