@@ -294,7 +294,7 @@ fn finish_run(
         })
         .collect();
 
-    let Some((name, function_line)) = function else {
+    let Some((name, function_line)) = function.filter(|_| is_test) else {
         for (line_number, _) in &spec_lines {
             failures.push(format!(
                 "{path}:{line_number}: the spec: line is not in the doc comment of a test"
@@ -303,16 +303,6 @@ fn finish_run(
         run.clear();
         return;
     };
-
-    if !is_test {
-        for (line_number, _) in &spec_lines {
-            failures.push(format!(
-                "{path}:{line_number}: the spec: line is not in the doc comment of a test"
-            ));
-        }
-        run.clear();
-        return;
-    }
 
     if is_ignored {
         for (line_number, _) in &spec_lines {
@@ -641,21 +631,20 @@ fn load_index(archive: &Archive) -> Result<Index, String> {
         .ok_or_else(|| format!("{INDEX} is not in the pinned archive"))?;
     let text = std::str::from_utf8(bytes).map_err(|e| format!("{INDEX} is not UTF-8: {e}"))?;
     let mut index = Index::from_json(text).map_err(|e| format!("{INDEX} is not valid: {e}"))?;
-    let specs: Vec<(String, &str)> = archive
-        .files()
-        .filter_map(|(path, bytes)| {
-            let capability = path
-                .strip_prefix("openspec/specs/")?
-                .strip_suffix("/spec.md")?;
-            if capability.contains('/') {
-                return None;
-            }
-            let text = std::str::from_utf8(bytes).ok()?;
-            Some((capability.to_string(), text))
-        })
-        .collect();
-    for (capability, text) in specs {
-        index.add_spec(&capability, text);
+    for (path, bytes) in archive.files() {
+        let Some(capability) = path
+            .strip_prefix("openspec/specs/")
+            .and_then(|path| path.strip_suffix("/spec.md"))
+        else {
+            continue;
+        };
+        if capability.contains('/') {
+            continue;
+        }
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        index.add_spec(capability, text);
     }
     Ok(index)
 }

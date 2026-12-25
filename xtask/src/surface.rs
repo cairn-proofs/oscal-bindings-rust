@@ -326,10 +326,7 @@ fn impl_owner(text: &str) -> Option<&str> {
             b'<' => depth += 1,
             b'>' => depth -= 1,
             b' ' if depth == 0 && text[position..].starts_with(" for ") => {
-                return match first_crate_path(&text[position + 5..]) {
-                    Some(path) => Some(path),
-                    None => first_crate_path(text),
-                };
+                return first_crate_path(&text[position + 5..]).or_else(|| first_crate_path(text));
             }
             _ => {}
         }
