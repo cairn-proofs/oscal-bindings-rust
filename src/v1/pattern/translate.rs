@@ -549,8 +549,8 @@ mod tests {
     #[test]
     fn range_quantifiers_are_kept() {
         assert_eq!(
-            translate(Dialect::IRegexp, "a{2}b{1,}c{0,3}").unwrap(),
-            r"\A(?:a{2}b{1,}c{0,3})\z"
+            translate(Dialect::IRegexp, "a{2}b{1,}c{0,3}d?").unwrap(),
+            r"\A(?:a{2}b{1,}c{0,3}d?)\z"
         );
     }
 
@@ -569,10 +569,14 @@ mod tests {
             (Dialect::IRegexp, "a{", 1, INVALID_QUANTIFIER),
             (Dialect::IRegexp, "a{,2}", 1, INVALID_QUANTIFIER),
             (Dialect::IRegexp, "a{99999999999}", 1, INVALID_QUANTIFIER),
+            (Dialect::IRegexp, "a{1,99999999999}", 1, INVALID_QUANTIFIER),
             (Dialect::IRegexp, "a}", 1, UNESCAPED_METACHARACTER),
             (Dialect::IRegexp, "a]", 1, UNESCAPED_METACHARACTER),
             (Dialect::IRegexp, "[[a]]", 1, UNESCAPED_METACHARACTER),
             (Dialect::IRegexp, r"\s", 0, INVALID_ESCAPE),
+            (Dialect::IRegexp, r"\S", 0, INVALID_ESCAPE),
+            (Dialect::IRegexp, r"\d", 0, INVALID_ESCAPE),
+            (Dialect::IRegexp, r"\w", 0, INVALID_ESCAPE),
             (Dialect::Schema, r"\d", 0, INVALID_ESCAPE),
             (Dialect::Schema, r"\w", 0, INVALID_ESCAPE),
             (Dialect::IRegexp, r"\b", 0, INVALID_ESCAPE),
@@ -580,12 +584,20 @@ mod tests {
             (Dialect::IRegexp, r"\p{Xx}", 0, INVALID_CATEGORY),
             (Dialect::Schema, r"\p{IsBasicLatin}", 0, INVALID_CATEGORY),
             (Dialect::IRegexp, r"\p{L", 0, INVALID_CATEGORY),
+            (Dialect::IRegexp, r"\p", 0, INVALID_CATEGORY),
+            (Dialect::IRegexp, r"\pL", 0, INVALID_CATEGORY),
+            (Dialect::IRegexp, r"\p{}", 0, INVALID_CATEGORY),
+            (Dialect::IRegexp, r"\P{L", 0, INVALID_CATEGORY),
             (Dialect::IRegexp, "[a", 2, UNCLOSED_CLASS),
+            (Dialect::IRegexp, "[a-", 3, UNCLOSED_CLASS),
+            (Dialect::IRegexp, "[a\\", 2, INVALID_ESCAPE),
+            (Dialect::IRegexp, r"[\d]", 1, INVALID_ESCAPE),
             (Dialect::IRegexp, "[]", 1, EMPTY_CLASS),
             (Dialect::IRegexp, "[^]", 2, EMPTY_CLASS),
             (Dialect::IRegexp, "[a-b-c]", 4, MISPLACED_HYPHEN),
             (Dialect::IRegexp, "[--a]", 2, MISPLACED_HYPHEN),
             (Dialect::Schema, "[a-z-[aeiou]]", 4, MISPLACED_HYPHEN),
+            (Dialect::IRegexp, r"[\p{L}-a]", 6, MISPLACED_HYPHEN),
             (Dialect::IRegexp, "[b-a]", 2, INVALID_RANGE),
             (Dialect::IRegexp, r"[a-\p{L}]", 2, INVALID_RANGE),
         ];
@@ -594,6 +606,100 @@ mod tests {
                 translate(dialect, source),
                 Err(PatternError::Syntax { offset, reason }),
                 "{dialect:?} {source:?}"
+            );
+        }
+    }
+
+    /// Each literal escape keeps its character in both dialects and in both
+    /// positions.
+    #[test]
+    fn literal_escapes_map_to_literals() {
+        let cases = [
+            ("n", "A"),
+            ("r", "D"),
+            ("t", "9"),
+            ("(", "28"),
+            (")", "29"),
+            ("*", "2A"),
+            ("+", "2B"),
+            ("-", "2D"),
+            (".", "2E"),
+            ("?", "3F"),
+            ("[", "5B"),
+            ("\\", "5C"),
+            ("]", "5D"),
+            ("^", "5E"),
+            ("{", "7B"),
+            ("|", "7C"),
+            ("}", "7D"),
+        ];
+        for (escaped, hex) in cases {
+            let source = format!("\\{escaped}");
+            let literal = format!("\\x{{{hex}}}");
+            assert_eq!(
+                translate(Dialect::Schema, &source).unwrap(),
+                literal,
+                "{source:?}"
+            );
+            assert_eq!(
+                translate(Dialect::IRegexp, &source).unwrap(),
+                format!("\\A(?:{literal})\\z"),
+                "{source:?}"
+            );
+
+            let class_source = format!("[{source}]");
+            let class = format!("[{literal}]");
+            assert_eq!(
+                translate(Dialect::Schema, &class_source).unwrap(),
+                class,
+                "{class_source:?}"
+            );
+            assert_eq!(
+                translate(Dialect::IRegexp, &class_source).unwrap(),
+                format!("\\A(?:{class})\\z"),
+                "{class_source:?}"
+            );
+        }
+    }
+
+    /// A literal outside ASCII letters and digits uses its code point.
+    #[test]
+    fn non_ascii_literals_use_code_point_escapes() {
+        assert_eq!(
+            translate(Dialect::Schema, "é中").unwrap(),
+            r"\x{E9}\x{4E2D}"
+        );
+        assert_eq!(
+            translate(Dialect::IRegexp, "é中").unwrap(),
+            r"\A(?:\x{E9}\x{4E2D})\z"
+        );
+        assert_eq!(
+            translate(Dialect::Schema, "[é中]").unwrap(),
+            r"[\x{E9}\x{4E2D}]"
+        );
+        assert_eq!(
+            translate(Dialect::IRegexp, "[é中]").unwrap(),
+            r"\A(?:[\x{E9}\x{4E2D}])\z"
+        );
+    }
+
+    /// The character `&` is a literal only without an escape.
+    #[test]
+    fn unsupported_ampersand_escape_is_rejected() {
+        for dialect in [Dialect::Schema, Dialect::IRegexp] {
+            assert_eq!(
+                translate(dialect, r"\&"),
+                Err(PatternError::Syntax {
+                    offset: 0,
+                    reason: INVALID_ESCAPE,
+                })
+            );
+            assert_eq!(
+                translate(dialect, r"[\&]"),
+                Err(PatternError::Syntax {
+                    offset: 1,
+                    reason: INVALID_ESCAPE,
+                })
             );
         }
     }

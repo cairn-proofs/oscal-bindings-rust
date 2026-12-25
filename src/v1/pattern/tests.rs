@@ -495,3 +495,127 @@ fn cache_compiles_each_source_once() {
     ));
     assert_eq!(cache.len(), 2);
 }
+
+/// Each RFC 9485 category compiles in both dialects, with `\p` and `\P`,
+/// outside a class and inside a class.
+#[test]
+fn all_rfc9485_category_escapes_compile() {
+    let categories = [
+        "L", "Lu", "Ll", "Lt", "Lm", "Lo", "M", "Mn", "Mc", "Me", "N", "Nd", "Nl", "No", "P", "Pc",
+        "Pd", "Ps", "Pe", "Pi", "Pf", "Po", "Z", "Zs", "Zl", "Zp", "S", "Sm", "Sc", "Sk", "So",
+        "C", "Cc", "Cf", "Cn", "Co",
+    ];
+    for name in categories {
+        for prefix in ["p", "P"] {
+            let escape = format!("\\{prefix}{{{name}}}");
+            for dialect in [Dialect::Schema, Dialect::IRegexp] {
+                Pattern::new(dialect, &escape)
+                    .unwrap_or_else(|error| panic!("{dialect:?} {escape:?}: {error}"));
+                let class = format!("[{escape}]");
+                Pattern::new(dialect, &class)
+                    .unwrap_or_else(|error| panic!("{dialect:?} {class:?}: {error}"));
+            }
+        }
+    }
+}
+
+/// The examples of `docs/regex.md` use the accepted grammar and give the
+/// documented match results.
+#[test]
+fn documentation_examples_use_supported_syntax() {
+    let space = Pattern::new(Dialect::Schema, r"^\s$").unwrap();
+    for value in ["\t", "\n", "\r", " "] {
+        assert!(space.is_match(value), "{value:?}");
+    }
+    for value in ["\u{00A0}", "\u{FEFF}", "\u{3000}", "\u{000B}", "a"] {
+        assert!(!space.is_match(value), "{value:?}");
+    }
+
+    let not_space = Pattern::new(Dialect::Schema, r"^\S$").unwrap();
+    for value in ["\u{00A0}", "\u{FEFF}", "\u{3000}", "\u{000B}", "a"] {
+        assert!(not_space.is_match(value), "{value:?}");
+    }
+    for value in ["\t", "\n", "\r", " "] {
+        assert!(!not_space.is_match(value), "{value:?}");
+    }
+
+    for (source, literal) in [(r"\+", "+"), (r"\.", "."), (r"\-", "-"), ("&", "&")] {
+        for dialect in [Dialect::Schema, Dialect::IRegexp] {
+            let pattern = Pattern::new(dialect, source).unwrap();
+            assert!(pattern.is_match(literal), "{dialect:?} {source:?}");
+            assert!(
+                !pattern.is_match("not the literal"),
+                "{dialect:?} {source:?}"
+            );
+
+            let class_source = format!("[{source}]");
+            let class = Pattern::new(dialect, &class_source).unwrap();
+            assert!(class.is_match(literal), "{dialect:?} {class_source:?}");
+            assert!(
+                !class.is_match("not the literal"),
+                "{dialect:?} {class_source:?}"
+            );
+        }
+    }
+}
+
+/// Negation, a hyphen at either end, and a nested class keep their meaning.
+#[test]
+fn class_negation_hyphens_and_nested_sets() {
+    for dialect in [Dialect::Schema, Dialect::IRegexp] {
+        let negated = Pattern::new(dialect, "[^a]").unwrap();
+        assert!(negated.is_match("b"));
+        assert!(!negated.is_match("a"));
+
+        let leading = Pattern::new(dialect, "[-a]").unwrap();
+        assert!(leading.is_match("-"));
+        assert!(leading.is_match("a"));
+        assert!(!leading.is_match("b"));
+
+        let trailing = Pattern::new(dialect, "[a-]").unwrap();
+        assert!(trailing.is_match("-"));
+        assert!(trailing.is_match("a"));
+        assert!(!trailing.is_match("b"));
+    }
+
+    let union = Pattern::new(Dialect::Schema, r"[a\S]").unwrap();
+    assert!(union.is_match("a"));
+    assert!(union.is_match("b"));
+    assert!(!union.is_match("\t"));
+    assert!(!union.is_match(" "));
+
+    let negated_union = Pattern::new(Dialect::Schema, r"[^a\S]").unwrap();
+    assert!(!negated_union.is_match("a"));
+    assert!(!negated_union.is_match("b"));
+    assert!(negated_union.is_match("\t"));
+    assert!(negated_union.is_match(" "));
+}
+
+/// A range can use escaped literals as its two endpoints.
+#[test]
+fn escaped_endpoints_form_a_class_range() {
+    for dialect in [Dialect::Schema, Dialect::IRegexp] {
+        let pattern = Pattern::new(dialect, r"[\n-\r]").unwrap();
+        for value in ["\n", "\u{000B}", "\u{000C}", "\r"] {
+            assert!(pattern.is_match(value), "{dialect:?} {value:?}");
+        }
+        for value in ["\t", "a", ""] {
+            assert!(!pattern.is_match(value), "{dialect:?} {value:?}");
+        }
+    }
+}
+
+/// `Display` of a compile error writes the message of the `regex` crate.
+#[test]
+fn compile_error_display_uses_regex_message() {
+    let error = Pattern::new(Dialect::Schema, r"(\p{L}{100}){100}").unwrap_err();
+    let PatternError::Compile { message } = &error else {
+        panic!("expected a compile error, got {error:?}");
+    };
+    assert!(!message.is_empty());
+    assert!(
+        message.contains("Compiled regex exceeds size limit"),
+        "{message}"
+    );
+    assert_eq!(error.to_string().as_str(), message.as_str());
+}

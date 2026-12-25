@@ -55,10 +55,10 @@ Decision numbers refer to `design.md`.
   `grep -rn 'prs_007\|spec: PRS-007' src/v1/pattern` prints nothing, that `mise run check-binding`
   prints `binding check: ok`, and that `cargo test -p xtask --lib --locked requirements::tests` and
   `cargo test -p xtask --test record --locked` pass.
-- [ ] 3.2 Verify that `cargo fmt --all --check`,
+- [x] 3.2 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings` and `mise run surface` each exit
   0. Verify that `cargo +1.85 build --workspace --locked` exits 0 with no warning, and that
-  `cargo +1.85 test -p oscal-bindings --lib --locked v1::pattern` passes with 21 tests. Verify
+  `cargo +1.85 test -p oscal-bindings --lib --locked v1::pattern` passes with 29 tests. Verify
   that `RUSTFLAGS='--cfg fuzzing' cargo build -p oscal-bindings --locked --target-dir target/fuzzing-check`
   exits 0 and prints no warning, and that `cargo +nightly fuzz build --sanitizer none read_json`
   exits 0 and leaves `fuzz/Cargo.lock` as task 1.2 wrote it.
