@@ -1,0 +1,21 @@
+[package]
+name = "oscal-bindings-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+oscal-bindings = { path = ".." }
+
+[[bin]]
+name = "read_json"
+path = "fuzz_targets/read_json.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

@@ -21,3 +21,6 @@ repository.workspace = true
 
 [dev-dependencies]
 xtask = { path = "xtask" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
