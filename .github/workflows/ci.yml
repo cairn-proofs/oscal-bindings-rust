@@ -1,0 +1,61 @@
+name: CI
+
+# Builds and tests the crate on stable and on the minimum supported Rust version, on Linux and
+# macOS. The lint job checks the format, clippy, the dependency licenses, and the package contents.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        rust: [stable, msrv]
+    runs-on: ${{ matrix.os }}
+    env:
+      OSCAL_SPECS_ARCHIVE: ${{ github.workspace }}/.cache/oscal-bindings-specs.tar.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - name: Resolve the Rust toolchain
+        run: |
+          if [ "${{ matrix.rust }}" = "msrv" ]; then
+            toolchain=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          else
+            toolchain=stable
+          fi
+          echo "RUST_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+          rustup toolchain install "$toolchain" --profile minimal
+      - run: mise run archive
+      - run: cargo "+$RUST_TOOLCHAIN" build --workspace --locked
+      - run: cargo "+$RUST_TOOLCHAIN" test --workspace --locked
+      - run: mise run check-binding
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --all --check
+      - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo deny check
+      - name: Check the package contents
+        run: |
+          cargo +stable package --list --locked --allow-dirty -p oscal-bindings > package-list.txt
+          for path in \
+            data/schemas/1.2.3/oscal_complete_schema.json \
+            data/manifest/1.2.3/names.json \
+            data/manifest/1.2.3/constraints.json
+          do
+            grep -qx "$path" package-list.txt || { echo "missing $path" >&2; exit 1; }
+          done

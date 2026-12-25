@@ -3,7 +3,7 @@
 # oscal-bindings-rust
 
 A Rust binding of the [OSCAL bindings contract](https://github.com/cairn-proofs/oscal-bindings-specs). It pins spec
-artifact `0.14.0+oscal.1.2.3` (OSCAL 1.2.3). No requirement is implemented yet. See
-[docs/conformance.md](docs/conformance.md) for the status of each requirement.
+artifact `0.14.0+oscal.1.2.3` (OSCAL 1.2.3). See [docs/conformance.md](docs/conformance.md) for the status of each
+requirement.
 
 See [DEVELOPING.md](DEVELOPING.md) for the tools and the spec pin.
