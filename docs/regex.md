@@ -39,11 +39,11 @@ keeps `&&`, `--` and `~~` in a class as literals.
 | `*`, `+`, `?` | The same quantifier | Unit test 3 keeps the `+` of `(a\|b)+`. |
 | `{n}`, `{n,}`, `{n,m}` | The same quantifier | Unit test 5: `a{2}b{1,}c{0,3}` gives `\A(?:a{2}b{1,}c{0,3})\z`. |
 | `.` | `[^\x{A}\x{D}]` | Test 7: `^.$` matches U+2028, U+0085, U+0000 and `é`, and does not match LF or CR. |
-| `\s` in the schema dialect | `[\x{9}\x{A}\x{D}\x{20}]` | Test 3: the pattern of `StringDatatype` matches U+00A0, U+FEFF, U+3000 and U+000B followed by `a`, and not TAB, LF, CR or SPACE followed by `a`. |
-| `\S` in the schema dialect | `[^\x{9}\x{A}\x{D}\x{20}]` | Test 3 gives the same matches as the row of `\s`. |
+| `\s` in the schema dialect | `[\x{9}\x{A}\x{D}\x{20}]` | Unit test 1: `\s` gives `[\x{9}\x{A}\x{D}\x{20}]`. |
+| `\S` in the schema dialect | `[^\x{9}\x{A}\x{D}\x{20}]` | Unit test 1: `\S` gives `[^\x{9}\x{A}\x{D}\x{20}]`. Test 3: the pattern of `StringDatatype` matches U+00A0, U+FEFF, U+3000 and U+000B followed by `a`, and not TAB, LF, CR or SPACE followed by `a`. |
 | `\p{X}`, `\P{X}` | The same escape | Test 2: `^\p{L}+$` matches `Ωé中` and not `a1`; `^\p{N}+$` matches `٣` and `Ⅻ` and not `a`. |
 | `\n`, `\r`, `\t` | The literal LF, CR or TAB | Test 9: `#(.\|\n\|\r)*` matches `#a`, LF, `b`, CR. |
-| `\` and one of `( ) * + - . ? [ \ ] ^ { \| }` | The literal of that character | Unit test 4: `\&` gives `\x{26}`. |
+| `\` and one of `( ) * + - . ? [ \ ] ^ { \| }` | The literal of that character | Test 14: the `\+` and `\.` of `DecimalDatatype` compile as literals. |
 | `^` in the schema dialect | `\A` | Test 6: `^a$` matches `a` and does not match `a` and LF. |
 | `$` in the schema dialect | `\z` | Test 6: `^a$` matches `a` and does not match `a` and LF. |
 | `^`, `$` in the I-Regexp dialect | The literals `^`, `$` | Unit test 2: `^a$` gives `\A(?:\x{5E}a\x{24})\z`. |
@@ -57,7 +57,7 @@ keeps `&&`, `--` and `~~` in a class as literals.
 |---|---|---|
 | `[` and the optional `^` | `[` and the optional `^` | Unit test 4: `[&\s\S\p{L}a-z-]` starts with `[`. |
 | A literal other than `[`, `]`, `\` and `-` | The literal | Unit test 4 keeps `a-z`. |
-| `\n`, `\r`, `\t` and `\` with one of `( ) * + - . ? [ \ ] ^ { \| }` | The literal of that character | Unit test 4: `\&` gives `\x{26}`. |
+| `\n`, `\r`, `\t` and `\` with one of `( ) * + - . ? [ \ ] ^ { \| }` | The literal of that character | Test 1: the `\-` of `TokenDatatype` matches the `-` of `x.y-z_1`. |
 | `\p{X}`, `\P{X}` | The same escape | Unit test 4: `\p{L}` stays `\p{L}`. |
 | `\s` in the schema dialect | `\x{9}\x{A}\x{D}\x{20}` | Unit test 4 gives `\x{9}\x{A}\x{D}\x{20}`. |
 | `\S` in the schema dialect | `[^\x{9}\x{A}\x{D}\x{20}]` | Unit test 4 gives the nested class `[^\x{9}\x{A}\x{D}\x{20}]`. |
