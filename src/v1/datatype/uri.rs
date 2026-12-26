@@ -90,9 +90,9 @@ pub(crate) const SCHEME: &str = "a URI without a scheme";
 /// fragment.
 pub(crate) fn parse_reference(text: &str) -> Result<Reference<'_>, UriError> {
     let bytes = text.as_bytes();
-    let scheme_colon = scheme_colon(bytes);
-    let scheme = scheme_colon.map(|colon| &text[..colon]);
-    let rest = scheme_colon.map_or(0, |colon| colon + 1);
+    let colon = scheme_colon(bytes);
+    let scheme = colon.map(|colon| &text[..colon]);
+    let rest = colon.map_or(0, |colon| colon + 1);
 
     let fragment_start = text[rest..].find('#').map(|offset| rest + offset);
     let before_fragment = fragment_start.unwrap_or(text.len());
@@ -427,9 +427,8 @@ fn validate_path(
     has_authority: bool,
 ) -> Result<(), UriError> {
     let bytes = text.as_bytes();
-    let relative_without_authority = !has_scheme && !has_authority;
-    let starts_with_slash = bytes.get(start) == Some(&b'/');
-    let first_segment_end = if relative_without_authority && !starts_with_slash {
+    let colon_forbidden = !has_scheme && !has_authority && bytes.get(start) != Some(&b'/');
+    let first_segment_end = if colon_forbidden {
         bytes[start..end]
             .iter()
             .position(|byte| *byte == b'/')
@@ -441,11 +440,7 @@ fn validate_path(
     let mut index = start;
     while index < end {
         let byte = bytes[index];
-        if relative_without_authority
-            && !starts_with_slash
-            && index < first_segment_end
-            && byte == b':'
-        {
+        if colon_forbidden && index < first_segment_end && byte == b':' {
             return Err(UriError {
                 offset: index,
                 reason: COLON,
@@ -536,15 +531,18 @@ mod tests {
         parse_reference, parse_uri,
     };
 
+    /// The text, scheme, authority, path, query and fragment of one example.
+    type UriComponents<'a> = (
+        &'a str,
+        Option<&'a str>,
+        Option<&'a str>,
+        &'a str,
+        Option<&'a str>,
+        Option<&'a str>,
+    );
+
     /// The URIs of RFC 3986, Section 1.1.2, with their components.
-    const RFC_3986_URIS: &[(
-        &str,
-        Option<&str>,
-        Option<&str>,
-        &str,
-        Option<&str>,
-        Option<&str>,
-    )] = &[
+    const RFC_3986_URIS: &[UriComponents<'static>] = &[
         (
             "ftp://ftp.is.co.za/rfc/rfc1808.txt",
             Some("ftp"),

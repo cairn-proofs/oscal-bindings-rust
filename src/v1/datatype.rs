@@ -283,13 +283,12 @@ pub(crate) fn parse_date_time(value: &str) -> Result<DateTime, Fault> {
         rules |= Rule::DateTimeGrammar.bit();
     }
 
-    if corrected && parsed.is_some() {
-        Ok(parsed.expect("the grammar accepted the value"))
-    } else {
-        Err(Fault {
+    match parsed {
+        Some(parsed) if corrected => Ok(parsed),
+        _ => Err(Fault {
             datatype: Datatype::DateTimeWithTimezone,
             rules,
-        })
+        }),
     }
 }
 
@@ -298,7 +297,7 @@ pub(crate) fn parse_date_time(value: &str) -> Result<DateTime, Fault> {
 /// The range is U+0000 to U+001F, and U+007F. The function applies no other
 /// email rule.
 fn has_ascii_control(value: &str) -> bool {
-    value.bytes().any(|byte| byte <= 0x1f || byte == 0x7f)
+    value.bytes().any(|byte| byte.is_ascii_control())
 }
 
 /// The `pattern` of `DateDatatype` in the vendored schema.

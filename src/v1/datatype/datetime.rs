@@ -142,8 +142,7 @@ pub(crate) fn parse_rfc3339(text: &str) -> Option<DateTime> {
     }
 
     let mut index = 19;
-    let mut fraction = String::new();
-    if bytes.get(index) == Some(&b'.') {
+    let fraction = if bytes.get(index) == Some(&b'.') {
         index += 1;
         let start = index;
         while matches!(bytes.get(index), Some(b'0'..=b'9')) {
@@ -152,8 +151,10 @@ pub(crate) fn parse_rfc3339(text: &str) -> Option<DateTime> {
         if index == start {
             return None;
         }
-        fraction = text[start..index].trim_end_matches('0').to_string();
-    }
+        text[start..index].trim_end_matches('0').to_string()
+    } else {
+        String::new()
+    };
 
     let offset = match bytes.get(index) {
         Some(b'Z' | b'z') => {
@@ -200,13 +201,7 @@ pub(crate) fn parse_rfc3339(text: &str) -> Option<DateTime> {
 pub(super) fn correct(text: &str) -> Cow<'_, str> {
     let bytes = text.as_bytes();
 
-    let leap_day = bytes.len() >= 10
-        && bytes[4] == b'-'
-        && bytes[5] == b'0'
-        && bytes[6] == b'2'
-        && bytes[7] == b'-'
-        && bytes[8] == b'2'
-        && bytes[9] == b'9'
+    let leap_day = bytes.get(4..10) == Some(&b"-02-29"[..])
         && number(bytes, 0, 4).is_some_and(|year| (1904..=1996).contains(&year) && year % 4 == 0);
 
     let offset_start = bytes.len().checked_sub(6);
