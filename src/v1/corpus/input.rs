@@ -16,8 +16,9 @@
 //! Shared readers of corpus case inputs and expected values.
 //!
 //! The adapters use this module for the case object, the archive input, the
-//! temporary input files, the category tree, and the typed parsers. An error
-//! names the case and the member that has an unexpected shape.
+//! temporary input files, the category tree, the typed parsers, and the
+//! canonical form. An error names the case and the member that has an
+//! unexpected shape.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,6 +27,8 @@ use xtask::Archive;
 
 use super::Case;
 use crate::v1::json::Value;
+use crate::v1::json::canonical::canonical_form;
+use crate::v1::json::read;
 use crate::v1::parse::{
     parse_assessment_plan, parse_assessment_results, parse_catalog, parse_component_definition,
     parse_mapping_collection, parse_plan_of_action_and_milestones, parse_profile,
@@ -290,4 +293,10 @@ pub(crate) fn typed(key: &str, text: &str) -> Result<Result<Vec<u8>, Error>, Str
         _ => return Err(format!("unknown document type {key}")),
     };
     Ok(result)
+}
+
+/// Returns the canonical JSON form of `bytes`, or an adapter error.
+pub(crate) fn canonical(bytes: &[u8]) -> Result<String, String> {
+    let tree = read(bytes).map_err(|error| format!("the output is not JSON: {error}"))?;
+    canonical_form(&tree).map_err(|error| format!("the output has no canonical form: {error}"))
 }

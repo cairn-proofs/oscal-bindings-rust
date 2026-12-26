@@ -22,7 +22,8 @@
 //! OSCAL major version. The public module [`model`] holds the typed model of
 //! the naming manifest. The functions [`parse`], [`parse_file`] and the eight
 //! typed parsers read OSCAL JSON, and [`serialize`] and [`serialize_bytes`]
-//! write it.
+//! write it. [`DocumentFacade`] gives the common fields of each document type,
+//! and [`AssessmentPeriod`] holds its assessment bounds.
 
 mod error;
 
@@ -34,9 +35,11 @@ pub use error::{Category, Entry, Error, Version};
 /// The typed model of the naming manifest.
 pub mod model;
 
+mod facade;
 mod parse;
 mod serialize;
 
+pub use facade::{AssessmentPeriod, DocumentBody, DocumentFacade};
 pub use parse::{
     parse, parse_assessment_plan, parse_assessment_results, parse_catalog,
     parse_component_definition, parse_file, parse_mapping_collection,

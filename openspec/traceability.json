@@ -124,6 +124,30 @@
         "SER-001",
         "SER-004"
       ]
+    },
+    {
+      "name": "oscal_bindings::v1::DocumentFacade",
+      "requirements": [
+        "FAC-001",
+        "FAC-003",
+        "FAC-004",
+        "FAC-005",
+        "FAC-006",
+        "FAC-007"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::DocumentBody",
+      "requirements": [
+        "FAC-001"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::AssessmentPeriod",
+      "requirements": [
+        "FAC-004",
+        "FAC-007"
+      ]
     }
   ],
   "requirements": {
@@ -173,12 +197,12 @@
     "ERR-012": "implemented",
     "ERR-013": "not-implemented",
     "ERR-017": "implemented",
-    "FAC-001": "not-implemented",
-    "FAC-003": "not-implemented",
-    "FAC-004": "not-implemented",
-    "FAC-005": "not-implemented",
-    "FAC-006": "not-implemented",
-    "FAC-007": "not-implemented",
+    "FAC-001": "implemented",
+    "FAC-003": "implemented",
+    "FAC-004": "implemented",
+    "FAC-005": "implemented",
+    "FAC-006": "implemented",
+    "FAC-007": "implemented",
     "GEN-005": "implemented",
     "GEN-006": "implemented",
     "PRR-001": "not-implemented",
@@ -314,24 +338,6 @@
       "parse/nested-control-part-name",
       "parse/nested-control-part-name-three-levels",
       "parse/allowed-value-case",
-      "assessment-period/catalog",
-      "assessment-period/mixed-offsets",
-      "assessment-period/equal-instant",
-      "assessment-period/seventh-fraction-digit",
-      "assessment-period/open-result",
-      "assessment-period/open-last-result",
-      "assessment-period/timing-kinds",
-      "assessment-period/at-frequency-only",
-      "assessment-period/on-date",
-      "facade/catalog",
-      "facade/profile",
-      "facade/component-definition",
-      "facade/system-security-plan",
-      "facade/assessment-plan",
-      "facade/assessment-results",
-      "facade/plan-of-action-and-milestones",
-      "facade/mapping-collection",
-      "facade/missing-file",
       "element/observation-valid",
       "element/observation-missing-collected",
       "element/property-valid",
@@ -852,5 +858,5 @@
       "element/parameter-without-id"
     ]
   },
-  "badge": "0.14.0+oscal.1.2.3 | 33% implemented | 100% pass (539 expected failures)"
+  "badge": "0.14.0+oscal.1.2.3 | 36% implemented | 100% pass (521 expected failures)"
 }

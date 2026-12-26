@@ -100,7 +100,9 @@ impl DateTime {
     pub(crate) fn offset_minutes(&self) -> i16 {
         self.offset
     }
+}
 
+impl DateTime {
     /// Returns the seconds from 1970-01-01T00:00:00Z to the instant.
     ///
     /// The calculation uses integer arithmetic only. A leap second with

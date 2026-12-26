@@ -171,7 +171,14 @@ fn adapters_follow_the_operation_order() {
     let names = ADAPTERS.iter().map(|(name, _)| *name).collect::<Vec<_>>();
     assert_eq!(
         names,
-        vec!["round-trip", "parse", "parse-typed", "parse-file"]
+        vec![
+            "round-trip",
+            "parse",
+            "parse-typed",
+            "parse-file",
+            "assessment-period",
+            "facade"
+        ]
     );
     let (_, parse) = ADAPTERS
         .iter()
