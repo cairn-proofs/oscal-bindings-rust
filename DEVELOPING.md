@@ -51,8 +51,12 @@ xtask/src/requirements.rs  the test scanner, the derivation of the statuses and 
 xtask/src/requirements/tests.rs  the unit tests and the archive-backed tests of the derivation
 xtask/src/surface.rs    the reader of the public-api listing and the surface check
 xtask/src/surface/tests.rs  the unit tests of the surface check
-xtask/src/main.rs     cargo xtask vendor, cargo xtask requirements, cargo xtask surface
+xtask/src/headers.rs   the license header text, the path classes, the check and the fix mode
+xtask/src/headers/tests.rs  the unit tests and property tests of the header module
+xtask/src/main.rs     cargo xtask vendor, cargo xtask requirements, cargo xtask surface,
+                      cargo xtask headers
 xtask/tests/record.rs  the test that runs the binding checker of the pinned archive
+xtask/tests/headers.rs  the integration tests of the header check
 ```
 
 The paths below `data/` repeat the paths below the top directory of the pinned archive. `cargo xtask vendor` writes
@@ -74,6 +78,8 @@ mise run check-binding
 mise run check-binding --write
 cargo xtask requirements
 cargo xtask vendor
+mise run headers
+cargo xtask headers --fix
 mise run surface
 cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture
 mise run fuzz
@@ -87,13 +93,42 @@ and `docs/conformance.md`. `cargo xtask vendor` copies the files of the archive 
 `cargo xtask requirements` writes `requirements` of `openspec/traceability.json` and no other member; run
 `mise run check-binding --write` after it to refresh `badge` and `docs/conformance.md`.
 
-`read_time_grows_linearly` is the benchmark of the JSON reader. It is an ignored test, so the default test run does
+`mise run headers` checks the license header of each owned source file, and `cargo xtask headers --fix`
+inserts a missing header. `read_time_grows_linearly` is the benchmark of the JSON reader. It is an ignored test, so the default test run does
 not run it. It reads generated inputs of 10, 25 and 50 MiB, built from the corpus documents, and it prints the time
 and the MiB per second of each input. `mise run fuzz` runs the fuzz target `read_json` for 300 seconds, with the
 corpus documents as seeds. `mise run fuzz-uri` runs the fuzz target `parse_uri` for 300 seconds, with URI vectors
 as seeds, and needs the same tools. The task `fuzz` needs the nightly toolchain
 (`rustup toolchain install nightly --profile minimal`) and `cargo-fuzz`
 (`cargo install cargo-fuzz --locked --version 0.13.2`).
+
+## License headers
+
+Each owned source file starts with the 14-line Apache-2.0 header, followed by one empty line. The
+header is a `//` comment block in `.rs` files and a `#` comment block in `.toml` files and shell
+files. It comes before a `//!` doc comment and after an optional `#!` interpreter line. The owner
+line is `Copyright 2026 Always August, LLC`, and the header carries
+`SPDX-License-Identifier: Apache-2.0`.
+
+`cargo xtask headers` checks the header of each tracked owned file, and `mise run headers` runs the
+same check. `cargo xtask headers --fix` inserts a missing header. The fix mode finds an existing
+header by `copyright` or `spdx-license-identifier` in the first 1000 bytes, so a second run changes
+nothing, and a header with a changed line is reported and left alone.
+
+The check reads `git ls-files` and no other path. A tracked path has one class:
+
+1. Third-party: below `data/schemas/` or `data/manifest/`. The check fails when such a file holds
+   the copyright line.
+2. Excluded: below `.claude/`, `.kiro/`, `.agents/`, `.mise/` or `.cache/`, or the lock file
+   `Cargo.lock` or `fuzz/Cargo.lock`.
+3. Owned in the slash style: a `.rs` file.
+4. Owned in the hash style: a `.toml` or `.sh` file, or a file with no extension that starts with
+   `#!`.
+5. Out of scope: every other file, such as Markdown, JSON and YAML.
+
+`cargo xtask headers` exits 1 and names each failing file. It writes no file. The CI job `lint` runs
+`mise run headers`, and the integration test `xtask/tests/headers.rs` runs the check on a copy of
+the repository and on a copy with one header removed.
 
 ## The corpus result
 

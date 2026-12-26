@@ -61,6 +61,8 @@ classDiagram
 |---|---|
 | `cargo xtask vendor` | Writes `data/**` from the pinned archive. Needs `OSCAL_SPECS_ARCHIVE`. |
 | `cargo xtask requirements` | Derives `requirements` from the test citations and `conformance/not-offered.txt`, and writes it. Needs the archive. |
+| `cargo xtask headers [--fix]` | Checks the license header of each owned tracked file. `--fix` inserts a missing header. Reads no archive and makes no network call. |
+| `mise run headers` | Runs `cargo xtask headers` in the mise environment. |
 | `mise run surface` | Lists the public API with `cargo public-api` on the pinned nightly, then checks it against `operations`. |
 | `mise run archive` | Downloads `pin.archive`, checks the sha256, writes `.cache/oscal-bindings-specs.tar.gz`. |
 | `mise run check-binding [--write]` | Runs the binding checker from the archive on the working tree. `--write` refreshes `badge` and `docs/conformance.md`. |
