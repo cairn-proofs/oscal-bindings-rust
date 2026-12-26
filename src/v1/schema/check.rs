@@ -26,6 +26,7 @@
 use std::collections::HashSet;
 
 use super::number;
+use super::version::major;
 use super::*;
 use crate::v1::datatype::{self, Datatype};
 use crate::v1::json::{Location, Step, Value};
@@ -453,6 +454,24 @@ fn walk_union<'a>(
     }
 }
 
+/// Tells whether `location` is the `oscal-version` of the `metadata` of a root
+/// document body.
+///
+/// The schema walk enters only members that the schema defines. Its root
+/// branches define only the document body and `$schema`, so a path with one
+/// body name, then `metadata`, then `oscal-version` is the declared version of
+/// the document. A nested `metadata` or a revision has a longer path.
+fn is_declared_version_location(location: &Location<'_>) -> bool {
+    matches!(
+        location.steps(),
+        [
+            Step::Name(_),
+            Step::Name("metadata"),
+            Step::Name("oscal-version")
+        ]
+    )
+}
+
 /// Applies the keywords of `node` to a non-structure value and records one
 /// fault when the contract rejects it.
 fn check_value(
@@ -463,9 +482,21 @@ fn check_value(
     node: &Node,
     location: &Location<'_>,
 ) {
-    let verdict = verdict(schema, node, value);
+    let mut verdict = verdict(schema, node, value);
     if !verdict.vendored {
         state.vendored_rejections += 1;
+    }
+    if verdict.contract && is_declared_version_location(location) {
+        if let Value::String(declared) = value {
+            if other_major(declared) {
+                let active_major = major(OSCAL_RELEASE).unwrap_or(OSCAL_RELEASE);
+                verdict.contract = false;
+                verdict.add_requirement("PRS-026");
+                verdict.reasons.push(format!(
+                    "the major version of the declared version {declared} is not {active_major}, the major version of OSCAL {OSCAL_RELEASE}"
+                ));
+            }
+        }
     }
     if verdict.contract {
         return;

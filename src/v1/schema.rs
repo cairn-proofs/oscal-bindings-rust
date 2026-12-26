@@ -26,9 +26,11 @@ mod check;
 mod compile;
 mod departure;
 mod number;
+mod version;
 
 pub(crate) use departure::Departures;
 pub(crate) use number::{compare, is_integer};
+pub(crate) use version::{declared_version, other_major};
 
 #[cfg(test)]
 mod tests;
@@ -267,6 +269,10 @@ impl DocumentType {
     }
 
     /// Returns the name of the document type, for example `CatalogDocument`.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the schema tests compare the document type names")
+    )]
     pub(crate) fn name(&self) -> &str {
         &self.name
     }

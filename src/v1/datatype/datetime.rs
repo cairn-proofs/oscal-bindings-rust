@@ -53,6 +53,10 @@ pub(crate) struct DateTime {
     offset: i16,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the datetime tests inspect the parsed fields")
+)]
 impl DateTime {
     /// Returns the four-digit year of the local date.
     pub(crate) fn year(&self) -> u16 {

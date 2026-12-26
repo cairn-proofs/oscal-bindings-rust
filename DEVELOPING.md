@@ -15,7 +15,11 @@ Cargo.toml            workspace root and the package oscal-bindings
 Cargo.lock            committed
 .cargo/config.toml    alias: cargo xtask = cargo run --package xtask --
 src/lib.rs            #![forbid(unsafe_code)], pub mod v1
-src/v1.rs             OSCAL_RELEASE, SPEC_VERSION, re-exports of the error model
+src/v1.rs             OSCAL_RELEASE, SPEC_VERSION, public operations and error model
+src/v1/parse.rs       parse, parse_file and the eight typed parsers
+src/v1/parse/tests.rs  the scenario-vector tests, the corpus tests and the 50 MiB test of parsing
+src/v1/serialize.rs   the Document trait and the text and byte serialization operations
+src/v1/serialize/tests.rs  the canonical-form, key, null and output-path tests
 src/v1/error.rs       Category, Error, Entry, Version and their unit tests
 src/v1/json.rs        the JSON tree, the depth limit, Value and Value::visit
 src/v1/json/canonical.rs  the canonical JSON form and its unit tests
@@ -47,8 +51,14 @@ src/v1/schema/compile.rs  the compiler of the schema and of names.json, and its 
 src/v1/schema/check.rs  the walk of the tree, the faults and their entries
 src/v1/schema/departure.rs  the departure index and its unit tests
 src/v1/schema/number.rs  the integer test and the exact comparison of JSON numbers, and their unit tests
+src/v1/schema/version.rs  the declared version, its major number and the rule of PRS-026
 src/v1/schema/tests.rs  the scenario tests, the archive tests, the small-stack test and the benchmark
 src/v1/corpus.rs     the corpus runner: selection, expected failures and the results file
+src/v1/corpus/input.rs  the shared readers of case inputs and expected values
+src/v1/corpus/round_trip.rs  the adapter of the round-trip operation
+src/v1/corpus/parse.rs  the adapter of the parse operation
+src/v1/corpus/parse_typed.rs  the adapter of the parse-typed operation
+src/v1/corpus/parse_file.rs  the adapter of the parse-file operation
 src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run
 src/v1/uuid.rs        UUID version 5 and the two namespace constants
 src/v1/uuid/sha1.rs   SHA-1 for UUID version 5 and its unit tests

@@ -142,6 +142,10 @@ pub(crate) struct Cache {
     i_regexp: HashMap<String, Pattern>,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the pattern tests exercise the cache")
+)]
 impl Cache {
     /// Returns the compiled pattern of `source` in `dialect`.
     ///

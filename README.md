@@ -11,9 +11,9 @@ A Rust binding of [OSCAL](https://pages.nist.gov/OSCAL/) (Open Security Controls
 the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://github.com/cairn-proofs/oscal-bindings-specs).
 
 > [!IMPORTANT]
-> **Early development.** The public API holds the version constants, the error model, and the generated typed
-> model of OSCAL 1.2.3. It has no operation to parse, validate or serialize an OSCAL document yet, and the crate is
-> not on crates.io. The API can change without notice.
+> **Early development.** The public API holds the version constants, the error model, the generated typed
+> model of OSCAL 1.2.3, the parse operations, and the serialize operations. It has no operation to validate an
+> OSCAL document yet, and the crate is not on crates.io. The API can change without notice.
 
 ## What works today
 
@@ -27,11 +27,13 @@ The public API, in the module `oscal_bindings::v1`, is:
   location in RFC 9535 form. Only the crate builds an `Error`.
 - **The typed model.** `v1::model` holds the 244 types of the naming manifest and 15 constrained scalar types, with
   the canonical names of GEN-005 and GEN-006. `cargo xtask gen` writes the model from the manifest and the schema of
-  the pinned archive, and `cargo xtask gen --check` compares the committed files with the output. The types have no
-  parse or serialize operation yet.
+  the pinned archive, and `cargo xtask gen --check` compares the committed files with the output. The parse operations
+  return these types, and the serialize operations accept them.
+- **Parse and serialize.** `parse` reads OSCAL JSON text or bytes, `parse_file` reads a file, and the eight typed
+  parsers return one document wrapper each. `serialize` writes compact OSCAL JSON text, and `serialize_bytes`
+  writes the same JSON as bytes. The sealed `Document` trait covers `OscalDocument` and the eight wrappers.
 
-Behind the API, the crate has the parts that the parse and validate operations will use. They are crate-private until
-the first public operation uses them:
+The crate-private implementation includes:
 
 - a JSON reader that keeps open containers on the heap and does not recurse, with a nesting-depth limit of 128;
 - the canonical JSON form of RFC 8785;
@@ -40,8 +42,9 @@ the first public operation uses them:
 - a runner for the conformance corpus of the pinned spec artifact.
 
 The [conformance report](docs/conformance.md) gives the status of each requirement. The badge above states the same
-result in one line. The corpus has 632 cases. No adapter runs them yet, so each one is an expected failure, which the badge states as
-"632 expected failures".
+result in one line. The corpus has 632 cases. Adapters run the `round-trip`, `parse`, `parse-typed` and `parse-file`
+cases. The `parse` cases with expected constraints wait for the constraint manifest, and the other operations wait
+for their issues. The badge states the expected failures, "539 expected failures", for the cases that do not run.
 [`conformance/expected-failures.txt`](conformance/expected-failures.txt) lists each case with its reason.
 
 ## Installation
@@ -73,6 +76,20 @@ fn describe(error: &Error) -> String {
         }
     }
     error.message().to_string()
+}
+```
+
+Parse a catalog, and write it back as compact OSCAL JSON:
+
+```rust
+use oscal_bindings::v1::{parse_catalog, serialize};
+
+fn main() -> Result<(), oscal_bindings::v1::Error> {
+    let document = parse_catalog(
+        r#"{"catalog":{"uuid":"74c8ba1e-5cd4-4ad1-bbfd-fc078a8c2dd9","metadata":{"title":"T","last-modified":"2026-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"}}}"#,
+    )?;
+    println!("{}", serialize(&document));
+    Ok(())
 }
 ```
 

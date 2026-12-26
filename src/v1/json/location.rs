@@ -74,6 +74,11 @@ impl<'a> Location<'a> {
     pub(crate) fn pop(&mut self) -> Option<Step<'a>> {
         self.steps.pop()
     }
+
+    /// Returns the steps from the root to the node, in order.
+    pub(crate) fn steps(&self) -> &[Step<'a>] {
+        &self.steps
+    }
 }
 
 /// Compares locations by their steps from the root, as CNS-026 defines.

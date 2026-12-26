@@ -24,6 +24,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::process::{Command, Output};
 
 use super::*;
+use crate::v1::{Category, Error};
 
 /// Reads one JSON value from a literal text.
 fn parse_value(text: &str) -> Value {
@@ -74,6 +75,86 @@ fn temp_dir(name: &str) -> PathBuf {
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     path
+}
+
+/// Each corpus category name maps to its category, and an unknown name maps
+/// to none.
+#[test]
+fn category_names_map_to_categories() {
+    for (name, category) in input::CATEGORIES {
+        assert_eq!(input::category(name), Some(category), "{name}");
+    }
+    assert_eq!(input::category("limit-exceeded"), None);
+    assert_eq!(input::category("x"), None);
+}
+
+/// The input reader writes files and directories, and leaves a missing path
+/// absent.
+#[test]
+fn inputs_become_files_and_directories() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let directory = temp_dir("inputs-test");
+
+    let value = parse_value(
+        r#"{"id":"round-trip/catalog","operation":"round-trip","input":"documents/valid/catalog.json"}"#,
+    );
+    let case = Case::new(&value).expect("the case is valid");
+    let path = input::path(&case, &archive, &directory).expect("the input path is made");
+    assert_eq!(path, directory.join("documents/valid/catalog.json"));
+    assert_eq!(
+        fs::read(&path).expect("the input file is read"),
+        archive
+            .file("corpus/1.2.3/documents/valid/catalog.json")
+            .expect("the archive holds the catalog")
+    );
+
+    let value = parse_value(
+        r#"{"id":"parse-file/directory","operation":"parse-file","input":"documents/valid"}"#,
+    );
+    let case = Case::new(&value).expect("the case is valid");
+    let path = input::path(&case, &archive, &directory).expect("the input path is made");
+    assert_eq!(path, directory.join("documents/valid"));
+    assert!(path.is_dir());
+
+    let value = parse_value(
+        r#"{"id":"parse-file/missing-file","operation":"parse-file","input":"documents/does-not-exist.json"}"#,
+    );
+    let case = Case::new(&value).expect("the case is valid");
+    let path = input::path(&case, &archive, &directory).expect("the missing input is made");
+    assert_eq!(path, directory.join("documents/does-not-exist.json"));
+    assert!(!path.exists());
+
+    let _ = fs::remove_dir_all(&directory);
+}
+
+/// The adapters follow the operation order, and the parse adapter leaves the
+/// constraint cases to their own operation.
+#[test]
+fn adapters_follow_the_operation_order() {
+    let names = ADAPTERS.iter().map(|(name, _)| *name).collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        vec!["round-trip", "parse", "parse-typed", "parse-file"]
+    );
+    let (_, parse) = ADAPTERS
+        .iter()
+        .find(|(name, _)| *name == "parse")
+        .expect("the parse adapter is present");
+    assert!(!parse.expected.contains(&"expected-constraints"));
+}
+
+/// The category check follows the category tree.
+#[test]
+fn check_category_follows_the_tree() {
+    let mismatch = Error::new(Category::DocumentTypeMismatch, "mismatch");
+    assert!(input::check_category(&mismatch, Category::DocumentTypeMismatch).is_ok());
+
+    let parse = Error::new(Category::Parse, "parse");
+    assert!(input::check_category(&parse, Category::Parse).is_ok());
+    assert!(input::check_category(&parse, Category::DocumentTypeMismatch).is_err());
+
+    let not_found = Error::new(Category::NotFound, "not found");
+    assert!(input::check_category(&not_found, Category::Parse).is_err());
 }
 
 /// Runs the ignored child entry point with `OSCAL_CORPUS_CASES=filter`.
@@ -683,7 +764,7 @@ fn corpus_filtered_run_skips_the_record() {
     let stdout = stdout(&output);
     assert!(
         stdout.contains(
-            "corpus: 2 cases, 0 passed, 0 failed, 2 expected failures, 2 not run (filter parse-file/)"
+            "corpus: 2 cases, 2 passed, 0 failed, 0 expected failures, 0 not run (filter parse-file/)"
         ),
         "{stdout}"
     );

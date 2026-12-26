@@ -38,6 +38,12 @@ use super::OSCAL_RELEASE;
 use super::json::canonical::canonical_form;
 use super::json::{Value, read};
 
+pub(crate) mod input;
+mod parse;
+mod parse_file;
+mod parse_typed;
+mod round_trip;
+
 /// The path of the file of expected failures below the repository root.
 const EXPECTED_FAILURES: &str = "conformance/expected-failures.txt";
 
@@ -122,10 +128,6 @@ pub(crate) struct Case<'a> {
     /// The member names that start with `expected`, in document order.
     expected: Vec<&'a str>,
     /// The case object, for the adapter of the operation.
-    #[expect(
-        dead_code,
-        reason = "the adapters of the operation issues read the case object"
-    )]
     value: &'a Value,
 }
 
@@ -193,9 +195,15 @@ pub(crate) struct Adapter {
 /// The adapter of each operation that this binding supports, in the order of
 /// [`OPERATIONS`].
 ///
+/// The adapters run the round-trip, parse, typed parse, and file parse cases.
 /// An operation issue adds one module below `src/v1/corpus/` and one entry
-/// here. This change adds no adapter, because no public operation exists yet.
-pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[];
+/// here.
+pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[
+    ("round-trip", round_trip::ADAPTER),
+    ("parse", parse::ADAPTER),
+    ("parse-typed", parse_typed::ADAPTER),
+    ("parse-file", parse_file::ADAPTER),
+];
 
 /// The result of the selection and the run of one case.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -637,6 +645,11 @@ pub(crate) fn run_corpus() {
         };
         outcomes.push((case.id, outcome));
     }
+    // Each adapter has finished with the temporary inputs. A removal error is
+    // ignored because the directory is in the system temporary directory and
+    // the next run uses a new process id.
+    let _ = fs::remove_dir_all(input::inputs_dir());
+
     let reconciliation = reconcile(&outcomes, &expected, &all_case_ids);
 
     let passed = outcomes

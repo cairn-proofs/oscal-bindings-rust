@@ -165,6 +165,10 @@ pub(crate) struct Fault {
 
 impl Fault {
     /// Returns the datatype of the rejected value.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the datatype tests inspect the rejected datatype")
+    )]
     pub(crate) fn datatype(&self) -> Datatype {
         self.datatype
     }
