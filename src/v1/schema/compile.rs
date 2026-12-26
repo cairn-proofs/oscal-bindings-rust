@@ -152,16 +152,13 @@ impl Manifest {
                             ));
                         }
                     };
-                    match member(variant, "type") {
-                        Some(Value::String(_)) => {}
-                        _ => {
-                            return Err(error(
-                                "#",
-                                format!(
-                                    "variant {variant_position} of union {name:?} has no string type"
-                                ),
-                            ));
-                        }
+                    if !matches!(member(variant, "type"), Some(Value::String(_))) {
+                        return Err(error(
+                            "#",
+                            format!(
+                                "variant {variant_position} of union {name:?} has no string type"
+                            ),
+                        ));
                     }
                     if !seen.insert(property.clone()) {
                         return Err(error(
@@ -926,8 +923,9 @@ fn attach_unions(
                 properties,
             });
             if let Some(flags) = flag_map.get(union_spec.name.as_str()) {
+                let union = node.union.as_ref().expect("the union is set");
                 for flag in flags {
-                    for branch in &node.union.as_ref().expect("the union is set").branches {
+                    for branch in &union.branches {
                         if !branch.properties.contains_key(*flag) {
                             return Err(error(
                                 site,
@@ -947,8 +945,9 @@ fn attach_unions(
                             ));
                         }
                     }
-                    node.flags.push((*flag).to_string());
                 }
+                node.flags
+                    .extend(flags.iter().map(|flag| (*flag).to_string()));
             }
             schema.nodes[id.0 as usize] = node;
         }
@@ -981,19 +980,14 @@ fn compute_admits(schema: &mut Schema) -> Result<(), CompileError> {
         for child in all_of {
             result = result.intersect(admit(nodes, child, memo));
         }
-        if !any_of.is_empty() {
-            let mut alternatives = TypeSet::empty();
-            for child in any_of {
-                alternatives = alternatives.union(admit(nodes, child, memo));
+        for children in [any_of, one_of] {
+            if !children.is_empty() {
+                let mut alternatives = TypeSet::empty();
+                for child in children {
+                    alternatives = alternatives.union(admit(nodes, child, memo));
+                }
+                result = result.intersect(alternatives);
             }
-            result = result.intersect(alternatives);
-        }
-        if !one_of.is_empty() {
-            let mut alternatives = TypeSet::empty();
-            for child in one_of {
-                alternatives = alternatives.union(admit(nodes, child, memo));
-            }
-            result = result.intersect(alternatives);
         }
         if has_enum {
             // The compiler accepts string enum items only.
@@ -1015,18 +1009,16 @@ fn compute_admits(schema: &mut Schema) -> Result<(), CompileError> {
 fn check_combinators(schema: &mut Schema) -> Result<(), CompileError> {
     for index in 0..schema.nodes.len() {
         let node = &schema.nodes[index];
-        if !node.all_of.is_empty() {
-            for child in &node.all_of {
-                let admits = schema.nodes[child.0 as usize].admits;
-                if !admits
-                    .intersect(TypeSet::OBJECT.union(TypeSet::ARRAY))
-                    .is_empty()
-                {
-                    return Err(error(
-                        &node.pointer,
-                        "an allOf item admits an object or an array",
-                    ));
-                }
+        for child in &node.all_of {
+            let admits = schema.nodes[child.0 as usize].admits;
+            if !admits
+                .intersect(TypeSet::OBJECT.union(TypeSet::ARRAY))
+                .is_empty()
+            {
+                return Err(error(
+                    &node.pointer,
+                    "an allOf item admits an object or an array",
+                ));
             }
         }
         if !node.any_of.is_empty() && node.union.is_none() {
@@ -1102,7 +1094,7 @@ fn compile_documents(
         if !node.closed {
             return Err(error(&node.pointer, "a document branch is not closed"));
         }
-        if node.required != [document.body_field.clone()] {
+        if node.required.len() != 1 || node.required[0] != document.body_field {
             return Err(error(
                 &node.pointer,
                 "a document branch must require only its body field",

@@ -69,12 +69,17 @@ impl Verdict {
         self.reasons.push(reason);
     }
 
+    /// Adds a requirement once, in first-seen order.
+    fn add_requirement(&mut self, requirement: &'static str) {
+        if !self.requirements.contains(&requirement) {
+            self.requirements.push(requirement);
+        }
+    }
+
     /// Adds the requirements and reasons of a child verdict.
     fn absorb(&mut self, child: Verdict) {
         for requirement in child.requirements {
-            if !self.requirements.contains(&requirement) {
-                self.requirements.push(requirement);
-            }
+            self.add_requirement(requirement);
         }
         self.reasons.extend(child.reasons);
     }
@@ -98,7 +103,6 @@ impl Schema {
         };
 
         let mut selected = None;
-        let mut count = 0;
         let mut root_names = Vec::new();
         for (name, _) in members {
             if let Some((document, branch)) = self
@@ -106,24 +110,22 @@ impl Schema {
                 .iter()
                 .find(|(document, _)| document.body_field() == name)
             {
-                count += 1;
                 root_names.push(name.as_str());
                 if selected.is_none() {
                     selected = Some((document, *branch));
                 }
             }
         }
-        if count == 0 {
+        if root_names.is_empty() {
             return Err(Error::new(Category::Parse, NO_DOCUMENT_TYPE));
         }
-        if count > 1 {
-            let mut message = String::from("the object names more than one OSCAL document type: ");
-            for (index, name) in root_names.iter().enumerate() {
-                if index > 0 {
-                    message.push_str(", ");
-                }
-                message.push_str(&format!("{name:?}"));
-            }
+        if root_names.len() > 1 {
+            let names = root_names
+                .iter()
+                .map(|name| format!("{name:?}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let message = format!("the object names more than one OSCAL document type: {names}");
             let mut state = State::default();
             state.entries.push(Pending {
                 location: "$".to_string(),
@@ -167,27 +169,53 @@ fn walk<'a>(
             if let Some(union) = &node.union {
                 walk_union(schema, departures, state, members, node, union, location);
             } else if !node.any_of.is_empty() {
-                if let Some(branch) = node.dispatch[0] {
-                    walk(schema, departures, state, value, branch, location);
-                } else {
-                    check_value(schema, departures, state, value, node, location);
-                }
+                walk_dispatched(
+                    schema,
+                    departures,
+                    state,
+                    value,
+                    node,
+                    node.dispatch[0],
+                    location,
+                );
             } else {
                 walk_object(schema, departures, state, members, node, location);
             }
         }
         Value::Array(items) if node.admits.contains(TypeSet::ARRAY) => {
             if !node.any_of.is_empty() && node.union.is_none() {
-                if let Some(branch) = node.dispatch[1] {
-                    walk(schema, departures, state, value, branch, location);
-                } else {
-                    check_value(schema, departures, state, value, node, location);
-                }
+                walk_dispatched(
+                    schema,
+                    departures,
+                    state,
+                    value,
+                    node,
+                    node.dispatch[1],
+                    location,
+                );
             } else {
                 walk_array(schema, departures, state, items, node, location);
             }
         }
         _ => check_value(schema, departures, state, value, node, location),
+    }
+}
+
+/// Walks a value that the `anyOf` dispatch of `node` selects, or checks it
+/// against `node` when no branch applies.
+fn walk_dispatched<'a>(
+    schema: &Schema,
+    departures: &Departures,
+    state: &mut State,
+    value: &'a Value,
+    node: &Node,
+    branch: Option<NodeId>,
+    location: &mut Location<'a>,
+) {
+    if let Some(branch) = branch {
+        walk(schema, departures, state, value, branch, location);
+    } else {
+        check_value(schema, departures, state, value, node, location);
     }
 }
 
@@ -264,12 +292,12 @@ fn walk_array<'a>(
             );
         }
     }
-    for (index, item) in items.iter().enumerate() {
-        location.push(Step::Index(index));
-        if let Some(child) = node.items {
+    if let Some(child) = node.items {
+        for (index, item) in items.iter().enumerate() {
+            location.push(Step::Index(index));
             walk(schema, departures, state, item, child, location);
+            location.pop();
         }
-        location.pop();
     }
 }
 
@@ -485,29 +513,21 @@ fn verdict(schema: &Schema, node: &Node, value: &Value) -> Verdict {
         for child in &node.any_of {
             alternatives.push(verdict_at(schema, *child, value));
         }
-        let contract = alternatives.iter().any(|alternative| alternative.contract);
-        let vendored = alternatives.iter().any(|alternative| alternative.vendored);
-        let mut requirements = Vec::new();
+        let mut contract = false;
+        let mut vendored = false;
+        let mut reasons = Vec::with_capacity(alternatives.len());
         for alternative in &alternatives {
+            contract |= alternative.contract;
+            vendored |= alternative.vendored;
             for requirement in &alternative.requirements {
-                if !requirements.contains(requirement) {
-                    requirements.push(*requirement);
-                }
+                verdict.add_requirement(requirement);
             }
+            reasons.push(alternative.reasons.join(", and "));
         }
-        let reasons = alternatives
-            .iter()
-            .map(|alternative| alternative.reasons.join(", and "))
-            .collect::<Vec<_>>()
-            .join(" or ");
         verdict.contract &= contract;
         verdict.vendored &= vendored;
-        for requirement in requirements {
-            if !verdict.requirements.contains(&requirement) {
-                verdict.requirements.push(requirement);
-            }
-        }
         if !contract {
+            let reasons = reasons.join(" or ");
             verdict
                 .reasons
                 .push(format!("the value matches no alternative: {reasons}"));
@@ -578,9 +598,7 @@ fn datatype_verdict(node: &Node, datatype: Datatype, value: &Value) -> Verdict {
             verdict.vendored = !fault.rejects(datatype::Rule::VendoredPattern);
             for rule in fault.rules() {
                 if let Some(requirement) = rule.requirement() {
-                    if !verdict.requirements.contains(&requirement) {
-                        verdict.requirements.push(requirement);
-                    }
+                    verdict.add_requirement(requirement);
                 }
             }
             verdict.contract = false;
