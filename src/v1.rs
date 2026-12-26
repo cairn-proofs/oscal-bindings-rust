@@ -21,6 +21,16 @@ pub use error::{Category, Entry, Error, Version};
 pub(crate) mod json;
 
 #[cfg_attr(
+    not(any(test, fuzzing)),
+    expect(
+        dead_code,
+        reason = "the schema check, element validation and the builders of later issues check datatypes"
+    )
+)]
+#[cfg_attr(fuzzing, allow(dead_code))]
+pub(crate) mod datatype;
+
+#[cfg_attr(
     not(test),
     expect(
         dead_code,

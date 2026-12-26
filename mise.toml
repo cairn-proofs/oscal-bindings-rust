@@ -59,3 +59,19 @@ tar -xzf "$OSCAL_SPECS_ARCHIVE" -C fuzz/corpus/read_json --strip-components 5 \
   "$top/corpus/1.2.3/documents/valid" "$top/corpus/1.2.3/documents/invalid"
 cargo +nightly fuzz run --sanitizer none --debug-assertions read_json fuzz/corpus/read_json -- -max_total_time=300
 '''
+
+[tasks.fuzz-uri]
+description = "Fuzz the URI parser for 300 seconds with URI vectors as seeds"
+run = '''
+set -eu
+mkdir -p fuzz/corpus/parse_uri
+n=0
+for value in '#a' '../x' 'a%20b' './a:b' '//h/p' '?q' 'https://example.org/a' \
+  'ftp://u:pw@h:21/x' 'http://[::1]/' 'urn:example:ns' 'http://[v1.x]:8/p?q#f' 'a b' '%zz' \
+  'http://[x'
+do
+  n=$((n + 1))
+  printf '%s' "$value" > "fuzz/corpus/parse_uri/seed-$n"
+done
+cargo +nightly fuzz run --sanitizer none --debug-assertions parse_uri fuzz/corpus/parse_uri -- -max_total_time=300
+'''
