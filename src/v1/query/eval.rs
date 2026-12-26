@@ -98,69 +98,39 @@ fn apply_selectors<'a>(
         match selector {
             Selector::Name(name) => {
                 if let Some((key, member)) = member_named(value, name) {
-                    let mut location = base.clone();
-                    location.push(Step::Name(key));
-                    result.push(Node {
-                        location,
-                        value: member,
-                    });
+                    push_node(result, base, Step::Name(key), member);
                 }
             }
             Selector::Wildcard => match value {
                 Value::Array(items) => {
                     for (index, item) in items.iter().enumerate() {
-                        let mut location = base.clone();
-                        location.push(Step::Index(index));
-                        result.push(Node {
-                            location,
-                            value: item,
-                        });
+                        push_node(result, base, Step::Index(index), item);
                     }
                 }
                 Value::Object(members) => {
                     for (name, member) in members {
-                        let mut location = base.clone();
-                        location.push(Step::Name(name));
-                        result.push(Node {
-                            location,
-                            value: member,
-                        });
+                        push_node(result, base, Step::Name(name), member);
                     }
                 }
                 Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
             },
             Selector::Index(index) => {
                 if let Some((index, item)) = index_item(value, *index) {
-                    let mut location = base.clone();
-                    location.push(Step::Index(index));
-                    result.push(Node {
-                        location,
-                        value: item,
-                    });
+                    push_node(result, base, Step::Index(index), item);
                 }
             }
             Selector::Filter(expression) => match value {
                 Value::Array(items) => {
                     for (index, item) in items.iter().enumerate() {
                         if eval_expr(expression, item) {
-                            let mut location = base.clone();
-                            location.push(Step::Index(index));
-                            result.push(Node {
-                                location,
-                                value: item,
-                            });
+                            push_node(result, base, Step::Index(index), item);
                         }
                     }
                 }
                 Value::Object(members) => {
                     for (name, member) in members {
                         if eval_expr(expression, member) {
-                            let mut location = base.clone();
-                            location.push(Step::Name(name));
-                            result.push(Node {
-                                location,
-                                value: member,
-                            });
+                            push_node(result, base, Step::Name(name), member);
                         }
                     }
                 }
@@ -168,6 +138,18 @@ fn apply_selectors<'a>(
             },
         }
     }
+}
+
+/// Adds the node at `step` below `base` to `result`.
+fn push_node<'a>(
+    result: &mut Vec<Node<'a>>,
+    base: &Location<'a>,
+    step: Step<'a>,
+    value: &'a Value,
+) {
+    let mut location = base.clone();
+    location.push(step);
+    result.push(Node { location, value });
 }
 
 /// Returns the first member with `name` and its key as the tree stores it.

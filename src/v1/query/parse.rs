@@ -79,14 +79,12 @@ struct Parser<'a> {
     nesting: usize,
 }
 
-/// One parsed bracketed selection and the facts that a singular query needs.
+/// One parsed bracketed selection and the singular step that it holds.
 struct ParsedBracket {
     /// The selectors between the brackets.
     selectors: Vec<Selector>,
-    /// The single name or index of the brackets, when there is only one.
+    /// The single name or index of the brackets, when there is no blank space.
     singular: Option<SingularStep>,
-    /// Whether the brackets hold blank space.
-    has_blank: bool,
 }
 
 /// One parsed relative query after `@`.
@@ -126,7 +124,7 @@ impl<'a> Parser<'a> {
         Ok(Query { segments })
     }
 
-    /// Parses a child or descendant segment at `[` or `.`.
+    /// Parses a segment that starts with a dot.
     fn parse_dot_segment(&mut self) -> Result<Segment, QueryError> {
         let start = self.pos;
         if self.starts_with(b"..[") {
@@ -196,19 +194,18 @@ impl<'a> Parser<'a> {
             }
         }
 
-        let singular = if selectors.len() == 1 && !has_blank {
-            match &selectors[0] {
-                Selector::Name(name) => Some(SingularStep::Name(name.clone())),
-                Selector::Index(index) => Some(SingularStep::Index(*index)),
-                Selector::Wildcard | Selector::Filter(_) => None,
-            }
-        } else {
+        let singular = if has_blank {
             None
+        } else {
+            match selectors.as_slice() {
+                [Selector::Name(name)] => Some(SingularStep::Name(name.clone())),
+                [Selector::Index(index)] => Some(SingularStep::Index(*index)),
+                _ => None,
+            }
         };
         Ok(ParsedBracket {
             selectors,
             singular,
-            has_blank,
         })
     }
 
@@ -525,9 +522,7 @@ impl<'a> Parser<'a> {
             if self.bytes[self.pos] == b'[' {
                 let bracket = self.parse_bracketed()?;
                 if let Some(steps) = singular.as_mut() {
-                    if bracket.has_blank {
-                        singular = None;
-                    } else if let Some(step) = bracket.singular {
+                    if let Some(step) = bracket.singular {
                         steps.push(step);
                     } else {
                         singular = None;
@@ -537,14 +532,12 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if self.bytes[self.pos] == b'.' {
-                if self.starts_with(b"..[") {
-                    self.pos += 2;
-                    let bracket = self.parse_bracketed()?;
+                let segment = self.parse_dot_segment()?;
+                if matches!(&segment, Segment::Descendant(_)) {
                     singular = None;
-                    segments.push(Segment::Descendant(bracket.selectors));
-                    continue;
                 }
-                return Err(self.shorthand_error(self.pos));
+                segments.push(segment);
+                continue;
             }
             break;
         }
@@ -577,8 +570,8 @@ impl<'a> Parser<'a> {
     /// Parses a function call that starts with a lowercase name.
     fn parse_function_test(&mut self) -> Result<Expr, QueryError> {
         let start = self.pos;
-        let name = self.parse_function_name().to_string();
-        match name.as_str() {
+        let name = self.parse_function_name();
+        match name {
             "true" | "false" | "null" => Err(self.unsupported(start, LITERAL)),
             "count" | "length" | "search" | "value" => Err(self.unsupported(start, FUNCTION)),
             "match" => self.parse_match(start),
@@ -685,8 +678,8 @@ impl<'a> Parser<'a> {
             b'$' => Err(self.unsupported(start, ABSOLUTE)),
             b'-' | b'0'..=b'9' => Err(self.unsupported(start, LITERAL)),
             b'a'..=b'z' => {
-                let name = self.parse_function_name().to_string();
-                match name.as_str() {
+                let name = self.parse_function_name();
+                match name {
                     "true" | "false" | "null" => Err(self.unsupported(start, LITERAL)),
                     "count" | "length" | "search" | "value" => {
                         Err(self.unsupported(start, FUNCTION))
