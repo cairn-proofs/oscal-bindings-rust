@@ -59,7 +59,8 @@ jobs:
           for path in \
             data/schemas/1.2.3/oscal_complete_schema.json \
             data/manifest/1.2.3/names.json \
-            data/manifest/1.2.3/constraints.json
+            data/manifest/1.2.3/constraints.json \
+            data/openspec/requirements.json
           do
             grep -qx "$path" package-list.txt || { echo "missing $path" >&2; exit 1; }
           done

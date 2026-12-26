@@ -34,13 +34,6 @@ mod tests;
 
 pub(crate) use location::{Location, Step};
 pub(crate) use read::is_json_number;
-#[cfg_attr(
-    not(any(test, fuzzing)),
-    expect(
-        unused_imports,
-        reason = "the parse operations of later issues call read"
-    )
-)]
 pub(crate) use read::read;
 
 /// The maximum number of arrays and objects that are open at one point of the

@@ -35,6 +35,12 @@ src/v1/datatype/datetime.rs  the RFC 3339 datetime type and its unit tests
 src/v1/datatype/uri.rs  the RFC 3986 URI-reference parser and its unit tests
 src/v1/datatype/base64.rs  the base64 check of RFC 4648 and its unit tests
 src/v1/datatype/tests.rs  the scenario-vector tests and the archive tests of the datatype checks
+src/v1/schema.rs      the schema check, the vendored data and the required flags
+src/v1/schema/compile.rs  the compiler of the schema and of names.json, and its unit tests
+src/v1/schema/check.rs  the walk of the tree, the faults and their entries
+src/v1/schema/departure.rs  the departure index and its unit tests
+src/v1/schema/number.rs  the integer test and the exact comparison of JSON numbers, and their unit tests
+src/v1/schema/tests.rs  the scenario tests, the archive tests, the small-stack test and the benchmark
 src/v1/corpus.rs     the corpus runner: selection, expected failures and the results file
 src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run
 src/v1/uuid.rs        UUID version 5 and the two namespace constants
@@ -52,6 +58,7 @@ fuzz/fuzz_targets/parse_uri.rs  the libFuzzer target of the URI parser
 data/                 the vendored files of the pinned archive, byte for byte
 tests/pin.rs          the tests that compare the crate with the pinned archive
 xtask/src/lib.rs      archive reader, VENDORED list, mismatch check
+xtask/src/alloc.rs    the counting allocator of the benchmarks
 xtask/src/requirements.rs  the test scanner, the derivation of the statuses and the record writer
 xtask/src/requirements/tests.rs  the unit tests and the archive-backed tests of the derivation
 xtask/src/surface.rs    the reader of the public-api listing and the surface check
@@ -91,6 +98,7 @@ mise run headers
 cargo xtask headers --fix
 mise run surface
 cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture
+cargo test --release -p oscal-bindings --lib -- --ignored check_time_and_memory_grow_linearly --nocapture --test-threads=1
 mise run fuzz
 mise run fuzz-uri
 ```
@@ -111,6 +119,10 @@ corpus documents as seeds. `mise run fuzz-uri` runs the fuzz target `parse_uri` 
 as seeds, and needs the same tools. The task `fuzz` needs the nightly toolchain
 (`rustup toolchain install nightly --profile minimal`) and `cargo-fuzz`
 (`cargo install cargo-fuzz --locked --version 0.13.2`).
+
+`check_time_and_memory_grow_linearly` is the benchmark of the schema check. It checks generated catalogs of 10, 25
+and 50 MiB with one invalid field, and prints the time and the peak memory of each check. It needs
+`--test-threads=1`, because the counting allocator counts the allocations of each thread.
 
 ## The typed model
 
@@ -246,8 +258,8 @@ ignores.
 
 To move the pin, follow "A pin move" in the contract store block of `AGENTS.md`. Extract the new archive to a temporary
 directory, and run its `templates/binding/bin/install.sh` in the root of the repository with no `--sha256`. Then run
-`cargo xtask vendor`, `cargo xtask gen`, and set `SPEC_VERSION` in `src/v1.rs`. On a new OSCAL release, set `OSCAL_RELEASE` and
-`VENDORED` as well. Do these steps as well:
+`cargo xtask vendor`, `cargo xtask gen`, and set `SPEC_VERSION` in `src/v1.rs`. On a new OSCAL release, set
+`OSCAL_RELEASE`, `VENDORED`, and the vendored file paths in `src/v1/schema.rs` as well. Do these steps as well:
 
 1. For each `operations` entry with `binding-local`, read the index of the new release. When a contract requirement
    defines the operation, make the operation conform and replace `binding-local` with the contract identifiers
