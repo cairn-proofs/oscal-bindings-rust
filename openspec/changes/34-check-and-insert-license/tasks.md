@@ -64,7 +64,7 @@ has `OSCAL_SPECS_ARCHIVE` and `node`. Decision numbers refer to `design.md` of t
 
 ## 5. Integration checks
 
-- [ ] 5.1 Verify that `cargo fmt --all --check`,
+- [x] 5.1 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo deny check` each exit
   0, and that `cargo +1.85 build --workspace --all-targets --locked` exits 0. Run
   `cargo xtask requirements`, and verify that `git diff --quiet openspec/traceability.json` exits 0

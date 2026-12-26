@@ -425,3 +425,49 @@ fn altered_header_is_rejected() {
         }
     }
 }
+
+/// Shell files and extension-less interpreter files use the hash style, and an extension-less
+/// file with no interpreter line is out of scope (LHD-003.01, LHD-003.02).
+#[test]
+fn classifies_shell_and_extensionless_files() {
+    assert_eq!(classify("script.sh", b""), Class::Owned(Style::Hash));
+    assert_eq!(
+        classify("script", b"#!/bin/sh\n"),
+        Class::Owned(Style::Hash)
+    );
+    assert_eq!(classify("Makefile", b"all:\n"), Class::OutOfScope);
+}
+
+/// An empty owned file has no header, and a file with only the header passes, because the header
+/// is followed by the end of the file (LHD-004).
+#[test]
+fn check_handles_an_empty_file_and_a_header_at_end_of_file() {
+    assert!(!check(b"", Style::Hash));
+    assert!(check(render(Style::Hash).as_bytes(), Style::Hash));
+    assert!(check(render(Style::Slash).as_bytes(), Style::Slash));
+}
+
+/// A file with a marker that is not the expected header is left alone (LHD-008.01).
+#[test]
+fn fix_leaves_a_file_with_a_non_header_marker_alone() {
+    let content = b"//! The crate.\n\n// Copyright 2025 Someone else\n".to_vec();
+    let (fixed, status) = fix(&content, Style::Slash);
+    assert_eq!(status, Status::Altered);
+    assert_eq!(fixed, content);
+}
+
+/// The byte functions accept content that is not UTF-8, and `fix` keeps the original bytes after
+/// the header (design decision 1, LHD-007).
+#[test]
+fn check_and_fix_accept_non_utf8_content() {
+    let body = b"\xff\xfe\x00binary\n";
+    let mut content = render(Style::Slash).into_bytes();
+    content.push(b'\n');
+    content.extend_from_slice(body);
+    assert!(check(&content, Style::Slash));
+
+    let (fixed, status) = fix(body, Style::Slash);
+    assert_eq!(status, Status::Inserted);
+    assert!(check(&fixed, Style::Slash));
+    assert!(fixed.ends_with(body));
+}
