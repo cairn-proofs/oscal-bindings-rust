@@ -138,11 +138,8 @@ pub(crate) fn member_array<'a, T: Decode>(
 
 /// Takes the decoded items of an array field, or an empty vector when the
 /// member is absent.
-///
-/// The function uses `mem::take` because the decoder builds each field slot
-/// once. It has no panic path.
 pub(crate) fn array_field<T>(slot: &mut Option<Vec<T>>) -> Vec<T> {
-    std::mem::take(slot).map_or_else(Vec::new, core::convert::identity)
+    slot.take().unwrap_or_default()
 }
 
 /// Takes a required field from its slot.

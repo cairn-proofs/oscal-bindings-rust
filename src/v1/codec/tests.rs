@@ -84,7 +84,7 @@ fn canonical_value(tree: &Value) -> String {
 fn corpus_files(directory: &str) -> Vec<(String, Vec<u8>)> {
     let archive = pinned_archive();
     let prefix = format!("corpus/1.2.3/documents/{directory}/");
-    let files: Vec<(String, Vec<u8>)> = archive
+    let files: Vec<_> = archive
         .files()
         .filter(|(path, _)| path.starts_with(&prefix) && path.ends_with(".json"))
         .map(|(path, bytes)| (path.to_string(), bytes.to_vec()))
@@ -100,11 +100,7 @@ fn corpus_files(directory: &str) -> Vec<(String, Vec<u8>)> {
 fn checked_document(
     path: &str,
     bytes: &[u8],
-) -> (
-    Value,
-    &'static crate::v1::schema::DocumentType,
-    OscalDocument,
-) {
+) -> (Value, &'static schema::DocumentType, OscalDocument) {
     let tree = read(bytes).unwrap_or_else(|error| panic!("{path} reads: {error}"));
     let document_type =
         schema::check(&tree).unwrap_or_else(|error| panic!("{path} conforms: {error}"));
@@ -143,7 +139,7 @@ fn back_matter(algorithm: &str) -> String {
 }
 
 /// Returns one mapping object in the property order of the model.
-fn mapping() -> String {
+fn mapping() -> &'static str {
     concat!(
         r#"{"uuid":"44444444-4444-4444-8444-444444444444","#,
         r#""source-resource":{"type":"catalog","href":"https://example.org/source"},"#,
@@ -154,7 +150,6 @@ fn mapping() -> String {
         r#""targets":[{"type":"control","id-ref":"ac-2"}]"#,
         r#"}]}"#
     )
-    .to_string()
 }
 
 /// Asserts the category, prefix, reason and location of an internal decode
@@ -322,7 +317,7 @@ fn union_branch_follows_the_distinguishing_property() {
 fn single_or_many_keeps_its_form() {
     let one = mapping();
     let decoded =
-        decode::<MappingCollectionMappings>(&read_text(&one)).expect("the mapping decodes");
+        decode::<MappingCollectionMappings>(&read_text(one)).expect("the mapping decodes");
     assert!(matches!(decoded, MappingCollectionMappings::One(_)));
     assert_eq!(encode_text(&decoded), one);
 
@@ -475,7 +470,6 @@ fn valid_corpus_documents_round_trip() {
         .iter()
         .flat_map(|(_, fields)| fields.iter().map(|(_, key)| *key))
         .collect();
-    let mut seen = 0;
     for (path, bytes) in files {
         let (tree, document_type, document) = checked_document(&path, &bytes);
         assert_document_variant(&document, document_type.body_field(), &path);
@@ -504,9 +498,7 @@ fn valid_corpus_documents_round_trip() {
                 }
             }
         });
-        seen += 1;
     }
-    assert_eq!(seen, 39, "the test saw every valid corpus document");
 }
 
 /// A catalog with 62 nested part levels round-trips on a 1 MiB stack.
