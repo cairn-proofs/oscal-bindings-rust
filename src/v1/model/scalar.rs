@@ -23,6 +23,7 @@ use std::sync::LazyLock;
 use crate::v1::datatype::{self, Datatype};
 use crate::v1::json::is_json_number;
 use crate::v1::pattern::{Dialect, Pattern};
+use crate::v1::schema::{compare, is_integer};
 use crate::v1::{Category, Error};
 
 /// The compiled pattern of `MarkupLineDatatype`.
@@ -217,23 +218,30 @@ impl ::core::ops::Deref for MarkupLineDatatype {
 }
 
 /// A whole number value.
-#[derive(Clone, Debug, PartialEq, Eq, Copy)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IntegerDatatype(
     /// The checked scalar value. The field is private, so `new` is the only constructor.
-    i64,
+    String,
 );
 
 impl IntegerDatatype {
     /// Checks `value` against the datatype and builds the scalar.
     ///
     /// A failure is a builder error of [`Category::Builder`].
-    pub fn new(value: i64) -> ::core::result::Result<Self, Error> {
-        Ok(Self(value))
+    pub fn new(value: impl Into<String>) -> ::core::result::Result<Self, Error> {
+        let value = value.into();
+        if !is_json_number(&value) {
+            Err(Error::new(Category::Builder, "the value is not a valid IntegerDatatype: it is not a JSON number"))
+        } else if !is_integer(&value) {
+            Err(Error::new(Category::Builder, "the value is not a valid IntegerDatatype: it is not an integer"))
+        } else {
+            Ok(Self(value))
+        }
     }
 }
 
 impl ::core::ops::Deref for IntegerDatatype {
-    type Target = i64;
+    type Target = str;
     /// Returns the checked scalar value.
     fn deref(&self) -> &Self::Target {
         &self.0
@@ -265,23 +273,32 @@ impl ::core::ops::Deref for MarkupMultilineDatatype {
 }
 
 /// An integer value that is equal to or greater than 0.
-#[derive(Clone, Debug, PartialEq, Eq, Copy)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NonNegativeIntegerDatatype(
     /// The checked scalar value. The field is private, so `new` is the only constructor.
-    u64,
+    String,
 );
 
 impl NonNegativeIntegerDatatype {
     /// Checks `value` against the datatype and builds the scalar.
     ///
     /// A failure is a builder error of [`Category::Builder`].
-    pub fn new(value: u64) -> ::core::result::Result<Self, Error> {
-        Ok(Self(value))
+    pub fn new(value: impl Into<String>) -> ::core::result::Result<Self, Error> {
+        let value = value.into();
+        if !is_json_number(&value) {
+            Err(Error::new(Category::Builder, "the value is not a valid NonNegativeIntegerDatatype: it is not a JSON number"))
+        } else if !is_integer(&value) {
+            Err(Error::new(Category::Builder, "the value is not a valid NonNegativeIntegerDatatype: it is not an integer"))
+        } else if compare(&value, "0") == ::core::cmp::Ordering::Less {
+            Err(Error::new(Category::Builder, "the value is not a valid NonNegativeIntegerDatatype: it is less than 0"))
+        } else {
+            Ok(Self(value))
+        }
     }
 }
 
 impl ::core::ops::Deref for NonNegativeIntegerDatatype {
-    type Target = u64;
+    type Target = str;
     /// Returns the checked scalar value.
     fn deref(&self) -> &Self::Target {
         &self.0
@@ -289,27 +306,32 @@ impl ::core::ops::Deref for NonNegativeIntegerDatatype {
 }
 
 /// An integer value that is greater than 0.
-#[derive(Clone, Debug, PartialEq, Eq, Copy)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PositiveIntegerDatatype(
     /// The checked scalar value. The field is private, so `new` is the only constructor.
-    u64,
+    String,
 );
 
 impl PositiveIntegerDatatype {
     /// Checks `value` against the datatype and builds the scalar.
     ///
     /// A failure is a builder error of [`Category::Builder`].
-    pub fn new(value: u64) -> ::core::result::Result<Self, Error> {
-        if value >= 1 {
-            Ok(Self(value))
+    pub fn new(value: impl Into<String>) -> ::core::result::Result<Self, Error> {
+        let value = value.into();
+        if !is_json_number(&value) {
+            Err(Error::new(Category::Builder, "the value is not a valid PositiveIntegerDatatype: it is not a JSON number"))
+        } else if !is_integer(&value) {
+            Err(Error::new(Category::Builder, "the value is not a valid PositiveIntegerDatatype: it is not an integer"))
+        } else if compare(&value, "1") == ::core::cmp::Ordering::Less {
+            Err(Error::new(Category::Builder, "the value is not a valid PositiveIntegerDatatype: it is less than 1"))
         } else {
-            Err(Error::new(Category::Builder, "the value is not a valid PositiveIntegerDatatype: it is 0"))
+            Ok(Self(value))
         }
     }
 }
 
 impl ::core::ops::Deref for PositiveIntegerDatatype {
-    type Target = u64;
+    type Target = str;
     /// Returns the checked scalar value.
     fn deref(&self) -> &Self::Target {
         &self.0

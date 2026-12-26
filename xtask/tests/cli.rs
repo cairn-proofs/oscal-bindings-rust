@@ -261,7 +261,7 @@ fn gen_check_succeeds_for_the_committed_model() {
         .expect("the xtask binary runs");
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("gen --check: ok (3 files)"), "{stdout}");
+    assert!(stdout.contains("gen --check: ok (4 files)"), "{stdout}");
 }
 
 /// `headers` with an unknown flag prints the usage and exits 2 (LHD-009.01).

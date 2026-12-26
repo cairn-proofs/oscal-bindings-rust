@@ -25,8 +25,11 @@ src/v1/json/tests.rs  the archive tests, the canonical form tests, the small-sta
 src/v1/model.rs       the module, the declarations and the re-exports of the generated model
 src/v1/model/types.rs  the 244 manifest types, generated
 src/v1/model/scalar.rs  the 15 constrained scalar types, generated
-src/v1/model/keys.rs  the OSCAL key of each field of the generated model
+src/v1/model/codec.rs  the decoder and the encoder of each model type, generated
+src/v1/model/keys.rs   the OSCAL key of each field, generated, for the tests only
 src/v1/model/tests.rs  the tests of the generated model
+src/v1/codec.rs        the decode and encode traits, the helpers, the writer and the entry functions
+src/v1/codec/tests.rs  the scenario-vector tests and the corpus round trip of the codec
 src/v1/pattern.rs     the pattern translator, the compiled pattern and the cache
 src/v1/pattern/translate.rs  the translator of the two pattern dialects and its unit tests
 src/v1/pattern/tests.rs  the behavior tests and the archive tests of the patterns
@@ -133,11 +136,12 @@ and 50 MiB with one invalid field, and prints the time and the peak memory of ea
 
 ## The typed model
 
-`cargo xtask gen` writes `src/v1/model/types.rs`, `src/v1/model/scalar.rs` and `src/v1/model/keys.rs` from
-`data/manifest/1.2.3/names.json` and `data/schemas/1.2.3/oscal_complete_schema.json`. It writes 259 types: the 244
-types of the manifest and 15 constrained scalar types. The command writes no file until the whole manifest and
-schema pass its checks. `cargo xtask gen --check` writes no file and fails when a committed file differs from the
-output. CI runs it in the `lint` job.
+`cargo xtask gen` writes `src/v1/model/types.rs`, `src/v1/model/scalar.rs`, `src/v1/model/keys.rs` and
+`src/v1/model/codec.rs` from `data/manifest/1.2.3/names.json` and
+`data/schemas/1.2.3/oscal_complete_schema.json`. It writes 259 types: the 244 types of the manifest and 15
+constrained scalar types. The command writes no file until the whole manifest and schema pass its checks.
+`cargo xtask gen --check` writes no file and fails when a committed file differs from the output. CI runs it in the
+`lint` job.
 
 The generated files are committed. `#[rustfmt::skip]` keeps `cargo fmt` away from them, because the generator and
 the formatter must not both write one file.

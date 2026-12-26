@@ -16,7 +16,7 @@
 //! The generator of the typed model `oscal_bindings::v1::model`.
 //!
 //! The generator reads the naming manifest `names.json` and the vendored OSCAL
-//! schema of `data/`, and writes the three files of [`MODEL_DIR`]. It reads no
+//! schema of `data/`, and writes the four files of [`MODEL_DIR`]. It reads no
 //! other file and calls no formatter. The output is committed, so
 //! [`check`] compares it with a fresh generation in CI.
 //!
@@ -39,7 +39,7 @@ use crate::{DATA_DIR, VENDORED};
 pub const MODEL_DIR: &str = "src/v1/model";
 
 /// The names of the generated files, in the order in which they are returned.
-pub const OUTPUT: [&str; 3] = ["keys.rs", "scalar.rs", "types.rs"];
+pub const OUTPUT: [&str; 4] = ["codec.rs", "keys.rs", "scalar.rs", "types.rs"];
 
 /// The first line of each generated file.
 const HEADER: &str =
@@ -55,10 +55,6 @@ enum Inner {
     Bool,
     /// A UTF-8 string.
     String,
-    /// A signed 64-bit integer.
-    I64,
-    /// An unsigned 64-bit integer.
-    U64,
 }
 
 /// The check of one scalar constructor.
@@ -72,8 +68,8 @@ enum Check {
     JsonNumber,
     /// No check beyond the Rust type.
     None,
-    /// The value must be at least 1.
-    Positive,
+    /// The JSON number grammar, the integer value, and the optional minimum.
+    Integer(Option<&'static str>),
 }
 
 /// One row of the fixed table of scalar definitions.
@@ -158,8 +154,8 @@ const SCALARS: [ScalarSpec; 16] = [
     ScalarSpec {
         definition: "IntegerDatatype",
         rust: "IntegerDatatype",
-        inner: Inner::I64,
-        check: Check::None,
+        inner: Inner::String,
+        check: Check::Integer(None),
         schema_type: "integer",
         pattern_static: None,
     },
@@ -174,16 +170,16 @@ const SCALARS: [ScalarSpec; 16] = [
     ScalarSpec {
         definition: "NonNegativeIntegerDatatype",
         rust: "NonNegativeIntegerDatatype",
-        inner: Inner::U64,
-        check: Check::None,
+        inner: Inner::String,
+        check: Check::Integer(Some("0")),
         schema_type: "number",
         pattern_static: None,
     },
     ScalarSpec {
         definition: "PositiveIntegerDatatype",
         rust: "PositiveIntegerDatatype",
-        inner: Inner::U64,
-        check: Check::Positive,
+        inner: Inner::String,
+        check: Check::Integer(Some("1")),
         schema_type: "number",
         pattern_static: None,
     },
@@ -522,7 +518,7 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// Generates the three model files from the manifest and the schema.
+/// Generates the four model files from the manifest and the schema.
 ///
 /// `names` is the text of `names.json`, and `schema` holds the bytes of
 /// `oscal_complete_schema.json`. The function returns the files in [`OUTPUT`]
@@ -558,26 +554,30 @@ pub fn generate(names: &str, schema: &[u8]) -> Result<Vec<(&'static str, String)
     let models = build_models(&entries, &resolver)?;
     check_cycles(&entries, &models)?;
 
+    let mut codec =
+        generated_header("The decoder and the encoder of each type of the generated model.");
     let mut keys = generated_header("The OSCAL key of each field of the generated model.");
     let mut scalar = generated_header("The constrained scalar types of the generated model.");
     let mut types = generated_header(&format!(
         "The {} types of the naming manifest in their Rust forms.",
         entries.len()
     ));
+    render_codec(&mut codec, &entries, &models)?;
     render_keys(&mut keys, &entries, &models);
     render_scalars(&mut scalar, &schema_value)?;
     render_types(&mut types, &entries, &models, &resolver);
     Ok(vec![
-        (OUTPUT[0], keys),
-        (OUTPUT[1], scalar),
-        (OUTPUT[2], types),
+        (OUTPUT[0], codec),
+        (OUTPUT[1], keys),
+        (OUTPUT[2], scalar),
+        (OUTPUT[3], types),
     ])
 }
 
 /// Generates the model and writes it below `root`.
 ///
 /// The function reads `data/` + [`VENDORED`]`[1]` and `data/` + [`VENDORED`]`[0]`,
-/// calls [`generate`], and writes the three files to `root/MODEL_DIR`. It
+/// calls [`generate`], and writes the four files to `root/MODEL_DIR`. It
 /// writes no file before the generation succeeds. A read or write failure
 /// names the file. It returns the summary line of the command.
 pub fn write(root: &Path) -> Result<String, String> {
@@ -599,7 +599,7 @@ pub fn write(root: &Path) -> Result<String, String> {
 
 /// Compares the committed model below `root` with a fresh generation.
 ///
-/// The function writes no file. It returns the summary line when the three
+/// The function writes no file. It returns the summary line when the four
 /// files are equal. A missing or different file gives one line for each such
 /// file and a last line with the command to run.
 pub fn check(root: &Path) -> Result<String, String> {
@@ -800,6 +800,21 @@ fn validate_scalars(schema: &Value) -> Result<(), String> {
                 return Err(format!(
                     "{}: {static_name} needs a pattern in the schema",
                     spec.definition
+                ));
+            }
+        }
+        if let Check::Integer(expected) = spec.check {
+            let actual = node
+                .get("allOf")
+                .and_then(Value::as_array)
+                .and_then(|branches| branches.iter().find_map(|branch| branch.get("minimum")))
+                .map(Value::to_string);
+            if actual.as_deref() != expected {
+                return Err(format!(
+                    "{}: the minimum of the schema is {}, and the table has {}",
+                    spec.definition,
+                    actual.as_deref().unwrap_or("missing"),
+                    expected.unwrap_or("missing")
                 ));
             }
         }
@@ -1500,12 +1515,406 @@ fn render_keys(out: &mut String, entries: &[Entry], models: &[TypeModel]) {
     out.push_str("];\n");
 }
 
+/// Writes `codec.rs`.
+///
+/// The file holds one `Decode` and one `Encode` implementation for each
+/// manifest type, then one pair for each scalar newtype. The generated code
+/// uses the checked scalar constructors and the helper functions of
+/// `v1::codec`, so the decoder has no panic path of its own.
+fn render_codec(out: &mut String, entries: &[Entry], models: &[TypeModel]) -> Result<(), String> {
+    out.push_str("use super::scalar::*;\n");
+    out.push_str("use super::types::*;\n\n");
+    out.push_str("use crate::v1::codec::{self, Decode, Encode, Writer};\n");
+    out.push_str("use crate::v1::json::{Location, Step, Value};\n");
+    out.push_str("use crate::v1::Error;\n\n");
+    for (entry, model) in entries.iter().zip(models) {
+        match model {
+            TypeModel::Struct { fields } => render_codec_struct(out, entry, fields),
+            TypeModel::Enum { variants, base } => {
+                render_codec_enum(out, entry, variants, base.as_deref());
+            }
+            TypeModel::Union { variants } => render_codec_union(out, entry, variants)?,
+            TypeModel::SingleOrMany { item } => render_codec_single_or_many(out, entry, item),
+            TypeModel::DocumentUnion { members } => {
+                render_codec_document_union(out, entry, members, entries)?;
+            }
+        }
+    }
+    for spec in &SCALARS {
+        if spec.inner != Inner::Bool {
+            render_codec_scalar(out, spec);
+        }
+    }
+    Ok(())
+}
+
+/// Writes the decoder and encoder of one struct type.
+fn render_codec_struct(out: &mut String, entry: &Entry, fields: &[Field]) {
+    writeln!(out, "impl Decode for {} {{", entry.name).expect("writing to a String cannot fail");
+    writeln!(
+        out,
+        "    /// Decodes a `{}` from a validated JSON object.",
+        entry.name
+    )
+    .expect("writing to a String cannot fail");
+    out.push_str(
+        "    fn decode<'a>(value: &'a Value, at: &mut Location<'a>) -> ::core::result::Result<Self, Error> {\n",
+    );
+    out.push_str("        let members = codec::object(value, at)?;\n");
+    for (index, field) in fields.iter().enumerate() {
+        let slot_type = if field.array {
+            format!("Vec<{}>", field.base)
+        } else {
+            field.base.clone()
+        };
+        writeln!(
+            out,
+            "        let mut slot_{index}: Option<{slot_type}> = None;"
+        )
+        .expect("writing to a String cannot fail");
+    }
+    if fields.is_empty() {
+        out.push_str("        if let Some((name, _)) = members.first() {\n");
+        out.push_str("            at.push(Step::Name(name));\n");
+        out.push_str(
+            "            return Err(codec::error(\"the member is not in the model\", at));\n",
+        );
+        out.push_str("        }\n");
+    } else {
+        out.push_str("        for (name, member) in members {\n");
+        out.push_str("            at.push(Step::Name(name));\n");
+        out.push_str("            match name.as_str() {\n");
+        for (index, field) in fields.iter().enumerate() {
+            let helper = if field.array {
+                "member_array"
+            } else {
+                "member"
+            };
+            writeln!(
+                out,
+                "                {} => codec::{helper}(&mut slot_{index}, member, at)?,",
+                string_literal(&field.key)
+            )
+            .expect("writing to a String cannot fail");
+        }
+        out.push_str("                _ => {\n");
+        out.push_str(
+            "                    return Err(codec::error(\"the member is not in the model\", at));\n",
+        );
+        out.push_str("                }\n");
+        out.push_str("            }\n");
+        out.push_str("            at.pop();\n");
+        out.push_str("        }\n");
+    }
+    out.push_str("        Ok(Self {\n");
+    for (index, field) in fields.iter().enumerate() {
+        let value = if field.array {
+            format!("codec::array_field(&mut slot_{index})")
+        } else if field.required {
+            format!(
+                "codec::required(slot_{index}, {}, at)?",
+                string_literal(&field.key)
+            )
+        } else {
+            format!("slot_{index}")
+        };
+        writeln!(out, "            {}: {value},", field.name)
+            .expect("writing to a String cannot fail");
+    }
+    out.push_str("        })\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+
+    writeln!(out, "impl Encode for {} {{", entry.name).expect("writing to a String cannot fail");
+    writeln!(out, "    /// Writes a `{}` as OSCAL JSON.", entry.name)
+        .expect("writing to a String cannot fail");
+    out.push_str("    fn encode(&self, out: &mut Writer) {\n");
+    if fields.is_empty() {
+        out.push_str("        let object = out.object();\n");
+    } else {
+        out.push_str("        let mut object = out.object();\n");
+    }
+    for field in fields {
+        if field.array {
+            writeln!(
+                out,
+                "        object.array({}, &self.{});",
+                string_literal(&field.key),
+                field.name
+            )
+            .expect("writing to a String cannot fail");
+        } else if field.required {
+            writeln!(
+                out,
+                "        object.required({}, &self.{});",
+                string_literal(&field.key),
+                field.name
+            )
+            .expect("writing to a String cannot fail");
+        } else {
+            writeln!(
+                out,
+                "        object.optional({}, &self.{});",
+                string_literal(&field.key),
+                field.name
+            )
+            .expect("writing to a String cannot fail");
+        }
+    }
+    out.push_str("        object.end();\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+}
+
+/// Writes the decoder and encoder of one closed or open enum.
+fn render_codec_enum(
+    out: &mut String,
+    entry: &Entry,
+    variants: &[EnumVariant],
+    base: Option<&str>,
+) {
+    writeln!(out, "impl Decode for {} {{", entry.name).expect("writing to a String cannot fail");
+    writeln!(
+        out,
+        "    /// Decodes a `{}` from a JSON string.",
+        entry.name
+    )
+    .expect("writing to a String cannot fail");
+    out.push_str(
+        "    fn decode<'a>(value: &'a Value, at: &mut Location<'a>) -> ::core::result::Result<Self, Error> {\n",
+    );
+    out.push_str("        let text = codec::string(value, at)?;\n");
+    out.push_str("        match text {\n");
+    for variant in variants {
+        writeln!(
+            out,
+            "            {} => Ok(Self::{}),",
+            string_literal(&variant.value),
+            variant.name
+        )
+        .expect("writing to a String cannot fail");
+    }
+    if let Some(base) = base {
+        writeln!(
+            out,
+            "            _ => Ok(Self::Unlisted({base}::decode(value, at)?)),"
+        )
+        .expect("writing to a String cannot fail");
+    } else {
+        writeln!(
+            out,
+            "            _ => Err(codec::error({}, at)),",
+            string_literal(&format!(
+                "the value is not in the closed enum `{}`",
+                entry.name
+            ))
+        )
+        .expect("writing to a String cannot fail");
+    }
+    out.push_str("        }\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+
+    writeln!(out, "impl Encode for {} {{", entry.name).expect("writing to a String cannot fail");
+    writeln!(
+        out,
+        "    /// Writes a `{}` as its OSCAL string.",
+        entry.name
+    )
+    .expect("writing to a String cannot fail");
+    out.push_str("    fn encode(&self, out: &mut Writer) {\n");
+    out.push_str("        out.string(self.as_str());\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+}
+
+/// Writes the decoder and encoder of one union.
+fn render_codec_union(
+    out: &mut String,
+    entry: &Entry,
+    variants: &[UnionVariant],
+) -> Result<(), String> {
+    let Some(first) = variants.first() else {
+        return Err(format!("{}: the union has no variant", entry.name));
+    };
+    writeln!(out, "impl Decode for {} {{", entry.name).expect("writing to a String cannot fail");
+    writeln!(
+        out,
+        "    /// Decodes the `{}` branch that the object names.",
+        entry.name
+    )
+    .expect("writing to a String cannot fail");
+    out.push_str(
+        "    fn decode<'a>(value: &'a Value, at: &mut Location<'a>) -> ::core::result::Result<Self, Error> {\n",
+    );
+    out.push_str("        let members = codec::object(value, at)?;\n");
+    out.push_str(
+        "        // A conforming object has at most one distinguishing member. With none,\n",
+    );
+    out.push_str(
+        "        // each branch writes the same JSON, so the first variant is the result.\n",
+    );
+    for variant in variants {
+        writeln!(
+            out,
+            "        if members.iter().any(|(name, _)| name.as_str() == {}) {{\n            return Ok(Self::{}({}::decode(value, at)?));\n        }}",
+            string_literal(&variant.property),
+            variant.name,
+            variant.type_name
+        )
+        .expect("writing to a String cannot fail");
+    }
+    writeln!(
+        out,
+        "        Ok(Self::{}({}::decode(value, at)?))",
+        first.name, first.type_name
+    )
+    .expect("writing to a String cannot fail");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+
+    writeln!(out, "impl Encode for {} {{", entry.name).expect("writing to a String cannot fail");
+    writeln!(out, "    /// Writes the active `{}` branch.", entry.name)
+        .expect("writing to a String cannot fail");
+    out.push_str("    fn encode(&self, out: &mut Writer) {\n");
+    out.push_str("        match self {\n");
+    for variant in variants {
+        writeln!(
+            out,
+            "            Self::{}(value) => value.encode(out),",
+            variant.name
+        )
+        .expect("writing to a String cannot fail");
+    }
+    out.push_str("        }\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+    Ok(())
+}
+
+/// Writes the decoder and encoder of the single-or-many form.
+fn render_codec_single_or_many(out: &mut String, entry: &Entry, item: &str) {
+    writeln!(out, "impl Decode for {} {{", entry.name).expect("writing to a String cannot fail");
+    writeln!(out, "    /// Decodes the one-or-many form of `{item}`.")
+        .expect("writing to a String cannot fail");
+    out.push_str(
+        "    fn decode<'a>(value: &'a Value, at: &mut Location<'a>) -> ::core::result::Result<Self, Error> {\n",
+    );
+    out.push_str("        if matches!(value, Value::Array(_)) {\n");
+    out.push_str("            Ok(Self::Many(codec::array(value, at)?))\n");
+    out.push_str("        } else {\n");
+    writeln!(out, "            Ok(Self::One({item}::decode(value, at)?))")
+        .expect("writing to a String cannot fail");
+    out.push_str("        }\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+
+    writeln!(out, "impl Encode for {} {{", entry.name).expect("writing to a String cannot fail");
+    out.push_str("    /// Writes the form that the value holds.\n");
+    out.push_str("    fn encode(&self, out: &mut Writer) {\n");
+    out.push_str("        match self {\n");
+    out.push_str("            Self::One(value) => value.encode(out),\n");
+    out.push_str("            Self::Many(values) => out.array(values),\n");
+    out.push_str("        }\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+}
+
+/// Writes the decoder and encoder of the document union.
+fn render_codec_document_union(
+    out: &mut String,
+    entry: &Entry,
+    members: &[(String, String)],
+    entries: &[Entry],
+) -> Result<(), String> {
+    writeln!(out, "impl Decode for {} {{", entry.name).expect("writing to a String cannot fail");
+    writeln!(
+        out,
+        "    /// Decodes the document type that the root member names."
+    )
+    .expect("writing to a String cannot fail");
+    out.push_str(
+        "    fn decode<'a>(value: &'a Value, at: &mut Location<'a>) -> ::core::result::Result<Self, Error> {\n",
+    );
+    out.push_str("        let members = codec::object(value, at)?;\n");
+    for (name, member) in members {
+        let document = entries
+            .iter()
+            .find(|candidate| candidate.name == *member)
+            .ok_or_else(|| format!("{}: the member {member} is not in the manifest", entry.name))?;
+        let body = document
+            .body_field
+            .as_deref()
+            .ok_or_else(|| format!("{}: the member {member} has no body-field", entry.name))?;
+        writeln!(
+            out,
+            "        if members.iter().any(|(name, _)| name.as_str() == {}) {{\n            return Ok(Self::{name}({member}::decode(value, at)?));\n        }}",
+            string_literal(body),
+        )
+        .expect("writing to a String cannot fail");
+    }
+    out.push_str("        Err(codec::error(\"the value names no document type\", at))\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+
+    writeln!(out, "impl Encode for {} {{", entry.name).expect("writing to a String cannot fail");
+    out.push_str("    /// Writes the document that the value holds.\n");
+    out.push_str("    fn encode(&self, out: &mut Writer) {\n");
+    out.push_str("        match self {\n");
+    for (name, _) in members {
+        writeln!(out, "            Self::{name}(value) => value.encode(out),")
+            .expect("writing to a String cannot fail");
+    }
+    out.push_str("        }\n");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+    Ok(())
+}
+
+/// Writes the decoder and encoder of one scalar newtype.
+fn render_codec_scalar(out: &mut String, spec: &ScalarSpec) {
+    let helper = if spec.schema_type == "string" {
+        "string"
+    } else {
+        "number"
+    };
+    writeln!(out, "impl Decode for {} {{", spec.rust).expect("writing to a String cannot fail");
+    writeln!(
+        out,
+        "    /// Decodes a `{}` through its checked constructor.",
+        spec.rust
+    )
+    .expect("writing to a String cannot fail");
+    out.push_str(
+        "    fn decode<'a>(value: &'a Value, at: &mut Location<'a>) -> ::core::result::Result<Self, Error> {\n",
+    );
+    writeln!(out, "        let text = codec::{helper}(value, at)?;")
+        .expect("writing to a String cannot fail");
+    writeln!(
+        out,
+        "        {}::new(text).map_err(|fault| codec::error(fault.message(), at))",
+        spec.rust
+    )
+    .expect("writing to a String cannot fail");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+
+    writeln!(out, "impl Encode for {} {{", spec.rust).expect("writing to a String cannot fail");
+    writeln!(out, "    /// Writes the checked text of `{}`.", spec.rust)
+        .expect("writing to a String cannot fail");
+    out.push_str("    fn encode(&self, out: &mut Writer) {\n");
+    writeln!(out, "        out.{helper}(self);").expect("writing to a String cannot fail");
+    out.push_str("    }\n");
+    out.push_str("}\n\n");
+}
+
 /// Writes `scalar.rs`.
 fn render_scalars(out: &mut String, schema: &Value) -> Result<(), String> {
     out.push_str("use std::sync::LazyLock;\n\n");
     out.push_str("use crate::v1::datatype::{self, Datatype};\n");
     out.push_str("use crate::v1::json::is_json_number;\n");
     out.push_str("use crate::v1::pattern::{Dialect, Pattern};\n");
+    out.push_str("use crate::v1::schema::{compare, is_integer};\n");
     out.push_str("use crate::v1::{Category, Error};\n\n");
     for spec in &SCALARS {
         let Some(static_name) = spec.pattern_static else {
@@ -1546,10 +1955,7 @@ fn render_scalars(out: &mut String, schema: &Value) -> Result<(), String> {
             .map(str::to_string)
             .unwrap_or_else(|| format!("The `{}` scalar type.", spec.definition));
         push_doc(out, &description, 0);
-        let mut derives = "Clone, Debug, PartialEq, Eq".to_string();
-        if matches!(spec.inner, Inner::I64 | Inner::U64) {
-            derives.push_str(", Copy");
-        }
+        let derives = "Clone, Debug, PartialEq, Eq";
         writeln!(out, "#[derive({derives})]").expect("writing to a String cannot fail");
         writeln!(out, "pub struct {}(", spec.rust).expect("writing to a String cannot fail");
         out.push_str("    /// The checked scalar value. The field is private, so `new` is the only constructor.\n");
@@ -1563,16 +1969,6 @@ fn render_scalars(out: &mut String, schema: &Value) -> Result<(), String> {
             Inner::String => writeln!(
                 out,
                 "    pub fn new(value: impl Into<String>) -> ::core::result::Result<Self, Error> {{"
-            )
-            .expect("writing to a String cannot fail"),
-            Inner::I64 => writeln!(
-                out,
-                "    pub fn new(value: i64) -> ::core::result::Result<Self, Error> {{"
-            )
-            .expect("writing to a String cannot fail"),
-            Inner::U64 => writeln!(
-                out,
-                "    pub fn new(value: u64) -> ::core::result::Result<Self, Error> {{"
             )
             .expect("writing to a String cannot fail"),
             Inner::Bool => unreachable!("a BooleanDatatype has no newtype"),
@@ -1624,19 +2020,39 @@ fn render_scalars(out: &mut String, schema: &Value) -> Result<(), String> {
                 Inner::String => {
                     out.push_str("        Ok(Self(value.into()))\n");
                 }
-                Inner::I64 | Inner::U64 => out.push_str("        Ok(Self(value))\n"),
                 Inner::Bool => unreachable!("a BooleanDatatype has no newtype"),
             },
-            Check::Positive => {
-                out.push_str("        if value >= 1 {\n");
-                out.push_str("            Ok(Self(value))\n");
-                out.push_str("        } else {\n");
+            Check::Integer(minimum) => {
+                out.push_str("        let value = value.into();\n");
+                out.push_str("        if !is_json_number(&value) {\n");
                 writeln!(
                     out,
-                    "            Err(Error::new(Category::Builder, \"the value is not a valid {}: it is 0\"))",
+                    "            Err(Error::new(Category::Builder, \"the value is not a valid {}: it is not a JSON number\"))",
                     spec.definition
                 )
                 .expect("writing to a String cannot fail");
+                out.push_str("        } else if !is_integer(&value) {\n");
+                writeln!(
+                    out,
+                    "            Err(Error::new(Category::Builder, \"the value is not a valid {}: it is not an integer\"))",
+                    spec.definition
+                )
+                .expect("writing to a String cannot fail");
+                if let Some(minimum) = minimum {
+                    writeln!(
+                        out,
+                        "        }} else if compare(&value, {minimum:?}) == ::core::cmp::Ordering::Less {{"
+                    )
+                    .expect("writing to a String cannot fail");
+                    writeln!(
+                        out,
+                        "            Err(Error::new(Category::Builder, \"the value is not a valid {}: it is less than {minimum}\"))",
+                        spec.definition
+                    )
+                    .expect("writing to a String cannot fail");
+                }
+                out.push_str("        } else {\n");
+                out.push_str("            Ok(Self(value))\n");
                 out.push_str("        }\n");
             }
         }
@@ -1660,8 +2076,6 @@ fn inner_type(inner: Inner) -> &'static str {
     match inner {
         Inner::Bool => "bool",
         Inner::String => "String",
-        Inner::I64 => "i64",
-        Inner::U64 => "u64",
     }
 }
 
@@ -1670,8 +2084,6 @@ fn deref_target(inner: Inner) -> &'static str {
     match inner {
         Inner::Bool => "bool",
         Inner::String => "str",
-        Inner::I64 => "i64",
-        Inner::U64 => "u64",
     }
 }
 

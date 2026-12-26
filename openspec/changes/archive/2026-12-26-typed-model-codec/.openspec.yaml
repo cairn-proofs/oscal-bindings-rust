@@ -1,0 +1,4 @@
+preset: cairn-spec-driven
+created: 2026-12-26
+x-github-issue: "cairn-proofs/oscal-bindings-rust#12"
+skip_specs: true
