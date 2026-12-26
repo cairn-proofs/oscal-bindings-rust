@@ -1,3 +1,18 @@
+// Copyright 2026 Always August, LLC
+// SPDX-License-Identifier: Apache-2.0
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 //! Integration tests of the `cargo xtask` binary.
 //!
 //! The tests run the real binary with a controlled environment. They never call
@@ -20,6 +35,11 @@ fn xtask() -> Command {
 /// Returns the standard error of a finished command.
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Returns the standard output of a finished command.
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
 /// Returns a path below the temporary directory, unique to this test.
@@ -242,4 +262,34 @@ fn gen_check_succeeds_for_the_committed_model() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("gen --check: ok (3 files)"), "{stdout}");
+}
+
+/// `headers` with an unknown flag prints the usage and exits 2 (LHD-009.01).
+#[test]
+fn headers_with_an_unknown_flag_prints_usage_and_exits_2() {
+    let output = xtask()
+        .args(["headers", "--check"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("usage: cargo xtask vendor"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// `headers` passes on this repository and prints the summary (LHD-006).
+#[test]
+fn headers_on_the_repository_passes() {
+    let output = xtask()
+        .arg("headers")
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("license headers: ok ("),
+        "{}",
+        stdout(&output)
+    );
 }

@@ -8,6 +8,9 @@ prefixes:
   CRL:
     capability: crate-layout
     next: 5
+  LHD:
+    capability: license-headers
+    next: 11
 
 # One entry for each retired identifier: id, reason and, for a relocation, replaced_by.
 retired: []

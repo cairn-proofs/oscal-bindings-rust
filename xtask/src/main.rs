@@ -1,3 +1,18 @@
+// Copyright 2026 Always August, LLC
+// SPDX-License-Identifier: Apache-2.0
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 //! The `cargo xtask` command of the repository.
 //!
 //! The subcommand `vendor` writes the files of [`xtask::VENDORED`] from the
@@ -6,9 +21,11 @@
 //! traceability record. The subcommand `surface <listing>` compares a
 //! `cargo public-api` listing with the operation entries of the record. The
 //! subcommand `gen` writes the generated model, and `gen --check` compares it
-//! with the committed files. Each command uses the archive reader or the
-//! record, so a copy, a status and a surface check agree with the pinned
-//! archive and the committed record.
+//! with the committed files. The subcommand `headers` checks the license header
+//! of each owned source file, and `headers --fix` inserts a missing header.
+//! Each command uses the archive reader or the record, so a copy, a status and
+//! a surface check agree with the pinned archive and the committed record. The
+//! header check reads only `git ls-files` and the tracked files.
 
 use std::env;
 use std::fs;
@@ -19,7 +36,7 @@ use xtask::{DATA_DIR, RECORD, VENDORED, pinned_archive};
 
 /// The usage lines for a call with no subcommand, an unknown subcommand, or a
 /// wrong number of arguments.
-const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>\n       cargo xtask gen\n       cargo xtask gen --check";
+const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>\n       cargo xtask gen\n       cargo xtask gen --check\n       cargo xtask headers [--fix]";
 
 /// Runs the subcommand named by the first argument.
 ///
@@ -36,6 +53,8 @@ fn main() -> ExitCode {
         (Some("surface"), [listing]) => surface(listing),
         (Some("gen"), []) => write_model(),
         (Some("gen"), [flag]) if flag == "--check" => check_model(),
+        (Some("headers"), []) => headers(false),
+        (Some("headers"), [flag]) if flag == "--fix" => headers(true),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -110,6 +129,18 @@ fn write_model() -> Result<String, String> {
 fn check_model() -> Result<String, String> {
     let root = repository_root();
     xtask::generate::check(root)
+}
+
+/// Checks the license header of each owned source file.
+///
+/// `fix` selects the fix mode, which inserts a missing header. The repository
+/// root is the parent directory of the manifest directory of `xtask`. The
+/// function returns the summary of the run. A failure of `git ls-files`, a file
+/// that cannot be read or written, and each header failure are errors with
+/// code 1.
+fn headers(fix: bool) -> Result<String, String> {
+    let root = repository_root();
+    xtask::headers::run(root, fix)
 }
 
 /// Writes each file of `VENDORED` from the verified archive to `data/`.

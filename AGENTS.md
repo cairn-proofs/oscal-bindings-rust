@@ -143,6 +143,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `xtask/src/requirements.rs` | The test scanner, the derivation of `requirements`, and the record writer. |
 | `xtask/src/surface.rs` | The reader of the public-api listing and the surface check. |
 | `xtask/src/generate.rs`, `generate/tests.rs` | The generator of `src/v1/model/`, its unit tests and its archive tests. |
+| `xtask/src/headers.rs` | The license header text, the path classes, the check and the fix mode. |
 | `xtask/tests/record.rs` | The test that runs the binding checker of the pinned archive. |
 | `data/` | Vendored files of the pinned archive. Never edit by hand; `cargo xtask vendor` writes them. |
 | `conformance/expected-failures.txt` | The expected failures of this binding, one case identifier and a reason on each line (VER-007). |
