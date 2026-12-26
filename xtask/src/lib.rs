@@ -21,6 +21,7 @@
 //! of the archive. It writes nothing. Each failure is one message, because each
 //! caller only prints the message and then stops.
 
+pub mod alloc;
 pub mod generate;
 pub mod headers;
 pub mod requirements;
@@ -44,10 +45,11 @@ pub const RECORD: &str = "openspec/traceability.json";
 pub const DATA_DIR: &str = "data";
 
 /// The archive paths of the copies, below the top directory of the archive.
-pub const VENDORED: [&str; 3] = [
+pub const VENDORED: [&str; 4] = [
     "schemas/1.2.3/oscal_complete_schema.json",
     "manifest/1.2.3/names.json",
     "manifest/1.2.3/constraints.json",
+    "openspec/requirements.json",
 ];
 
 /// The regular files of a verified archive, keyed by the path below the top
@@ -197,7 +199,7 @@ pub fn pinned_archive(root: &Path) -> Result<Archive, String> {
 /// `read` receives the path of the copy, for example
 /// `data/manifest/1.2.3/names.json`. The result holds one message for each
 /// copy that is absent from the archive, that cannot be read, or that has other
-/// bytes. An empty result means that the three copies are byte for byte the
+/// bytes. An empty result means that the vendored files are byte for byte the
 /// archive files. The function never fails: it reports each problem in the
 /// returned list.
 pub fn mismatches(archive: &Archive, read: impl Fn(&str) -> io::Result<Vec<u8>>) -> Vec<String> {
@@ -247,10 +249,10 @@ mod tests {
     use flate2::write::GzEncoder;
 
     /// Builds a gzip tar archive with one top directory, `pkg`, that holds
-    /// `VERSION` and the three vendored files.
+    /// `VERSION` and each vendored file.
     fn archive_bytes() -> Vec<u8> {
         let mut builder = tar::Builder::new(Vec::new());
-        for path in ["VERSION", VENDORED[0], VENDORED[1], VENDORED[2]] {
+        for path in std::iter::once("VERSION").chain(VENDORED) {
             let contents = format!("contents of {path}\n").into_bytes();
             let mut header = tar::Header::new_gnu();
             header.set_size(contents.len() as u64);
@@ -454,7 +456,7 @@ mod tests {
         let bytes = gzip(&tar_bytes);
         let archive = Archive::open(&bytes, &sha256_hex(&bytes)).expect("the pin matches");
         let messages = mismatches(&archive, |_| Ok(b"contents\n".to_vec()));
-        assert_eq!(messages.len(), 3, "{messages:?}");
+        assert_eq!(messages.len(), VENDORED.len(), "{messages:?}");
         assert!(
             messages
                 .iter()

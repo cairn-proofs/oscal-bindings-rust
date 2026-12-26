@@ -135,11 +135,13 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/pattern/tests.rs` | The PRS-007 scenario-vector tests and the archive tests of the patterns. |
 | `src/v1/datatype.rs`, `datatype/datetime.rs`, `datatype/uri.rs`, `datatype/base64.rs` | The datatype checks of PRS-016 to PRS-019, PRS-028 and PRS-033, the datetime type of PRS-008 and the RFC 3986 parser. |
 | `src/v1/datatype/tests.rs` | The scenario-vector tests and the archive tests of the datatype checks. |
+| `src/v1/schema.rs`, `schema/compile.rs`, `schema/check.rs`, `schema/departure.rs`, `schema/number.rs` | The schema check of PRS-004, PRS-013, PRS-014, PRS-021, PRS-022, PRS-030 and PRS-032, the departure index and the number keywords. |
+| `src/v1/schema/tests.rs` | The scenario tests, the archive tests, the small-stack test and the ignored benchmark of the schema check. |
 | `src/v1/corpus.rs` | The corpus runner: it selects the cases, runs the adapters and reconciles the run with the file and the record. |
 | `src/v1/corpus/tests.rs` | The unit tests of the runner and the archive-backed corpus run. |
 | `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID version 5, the two namespace constants, and SHA-1. |
 | `src/fuzzing.rs`, `fuzz/` | Fuzz entry points (`--cfg fuzzing` only) and the libFuzzer crate. `fuzz/` is its own workspace. |
-| `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`. |
+| `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`, and the counting allocator of the benchmarks. |
 | `xtask/src/requirements.rs` | The test scanner, the derivation of `requirements`, and the record writer. |
 | `xtask/src/surface.rs` | The reader of the public-api listing and the surface check. |
 | `xtask/src/generate.rs`, `generate/tests.rs` | The generator of `src/v1/model/`, its unit tests and its archive tests. |

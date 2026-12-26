@@ -62,6 +62,15 @@ pub(crate) mod pattern;
     not(test),
     expect(
         dead_code,
+        reason = "the parse operations of later issues check the tree against the schema"
+    )
+)]
+pub(crate) mod schema;
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
         reason = "the back-matter builder and profile resolution of later issues derive identifiers"
     )
 )]
