@@ -393,3 +393,37 @@ fn checked_definitions_hold_no_other_rule() {
         }
     }
 }
+
+/// An IPv4 tail with a trailing dot fails the URI grammar of both URI
+/// datatypes, while the vendored URI pattern accepts the text.
+#[test]
+fn trailing_dot_ipv4_tail_is_rejected_by_both_uri_checks() {
+    for datatype in [Datatype::Uri, Datatype::UriReference] {
+        let fault = check(datatype, "http://[::1.2.3.4.]").unwrap_err();
+        assert_eq!(rejected_rules(&fault), [Rule::UriGrammar], "{datatype:?}");
+    }
+}
+
+/// The empty base64 encoding of RFC 4648 fails the vendored pattern of
+/// `Base64Datatype`.
+#[test]
+fn empty_base64_needs_the_vendored_pattern() {
+    let fault = check(Datatype::Base64, "").unwrap_err();
+    assert_eq!(rejected_rules(&fault), [Rule::VendoredPattern]);
+}
+
+/// An email address that the schema patterns reject fails only the vendored
+/// pattern rule.
+#[test]
+fn email_address_needs_the_vendored_patterns() {
+    let fault = check(Datatype::EmailAddress, "not an address").unwrap_err();
+    assert_eq!(rejected_rules(&fault), [Rule::VendoredPattern]);
+}
+
+/// The two-digit year `19-02-29` is accepted by the vendored date pattern and
+/// rejected only by the correction.
+#[test]
+fn two_digit_year_date_is_rejected() {
+    let fault = check(Datatype::Date, "19-02-29").unwrap_err();
+    assert_eq!(rejected_rules(&fault), [Rule::CorrectedDatePattern]);
+}

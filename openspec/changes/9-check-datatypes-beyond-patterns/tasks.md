@@ -74,7 +74,7 @@ Decision numbers and test numbers refer to `design.md`. Write each log file of a
   `grep -rn 'spec:\|prs_' src/v1/datatype` prints nothing, that `mise run check-binding` prints
   `binding check: ok`, and that `cargo test -p xtask --lib --locked requirements::tests` and
   `cargo test -p xtask --test record --locked` pass.
-- [ ] 4.2 Verify that `cargo fmt --all --check`,
+- [x] 4.2 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo deny check` and
   `mise run surface` each exit 0. Verify that `cargo +1.85 build --workspace --locked` exits 0
   and prints no warning, and that `cargo +1.85 test -p oscal-bindings --lib --locked v1::datatype`

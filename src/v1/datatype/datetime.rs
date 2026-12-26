@@ -420,4 +420,28 @@ mod tests {
             assert_eq!(correct(text), text);
         }
     }
+
+    /// The grammar rejects a month, day, minute, second, or offset minute
+    /// outside its RFC 3339 range.
+    #[test]
+    fn grammar_rejects_out_of_range_fields() {
+        for text in [
+            "2026-00-01T00:00:00Z",
+            "2026-07-00T00:00:00Z",
+            "2026-07-01T12:60:00Z",
+            "2026-07-01T12:00:61Z",
+            "2026-07-01T12:00:00+23:60",
+        ] {
+            assert!(parse_rfc3339(text).is_none(), "{text:?} is not RFC 3339");
+        }
+    }
+
+    /// A leap second counts as the second after second 59.
+    #[test]
+    fn leap_second_advances_the_instant() {
+        let leap = parse_rfc3339("2026-07-01T23:59:60Z").unwrap();
+        let next_day = parse_rfc3339("2026-07-02T00:00:00Z").unwrap();
+        assert_eq!(leap.second(), 60);
+        assert_eq!(leap.unix_seconds(), next_day.unix_seconds());
+    }
 }

@@ -410,6 +410,9 @@ fn is_ipv4_address(bytes: &[u8]) -> bool {
             return false;
         }
         index += 1;
+        if index == bytes.len() {
+            return false;
+        }
     }
     parts == 4
 }
@@ -719,6 +722,7 @@ mod tests {
             "http://[1:]",
             "http://[::256.0.0.1]",
             "http://[::01.0.0.1]",
+            "http://[::1.2.3.4.]",
             "http://[v.x]",
         ] {
             assert_eq!(
@@ -788,6 +792,89 @@ mod tests {
         }
         for text in VALID_IP_REFERENCES {
             assert_eq!(parse_uri(text).unwrap().to_string(), *text);
+        }
+    }
+
+    /// The userinfo and the reg-name accept their RFC 3986 characters and
+    /// reject each other character.
+    #[test]
+    fn authority_forms_are_validated() {
+        for text in ["http://u:pw@h:21/x", "http://a%20b/", "http://[::1]:8080"] {
+            assert!(parse_uri(text).is_ok(), "{text:?} parses");
+        }
+        assert_eq!(
+            parse_reference("http://u s@h/"),
+            Err(UriError {
+                offset: 8,
+                reason: CHARACTER,
+            })
+        );
+    }
+
+    /// An IPv4 tail of an IPv6 address has four complete decimal octets.
+    #[test]
+    fn ipv4_tails_have_four_complete_octets() {
+        for text in ["http://[1:2:3:4:5:6:1.2.3.4]", "http://[::1.2.3.4]"] {
+            assert!(parse_uri(text).is_ok(), "{text:?} parses");
+        }
+        for text in [
+            "http://[::1.2.3]",
+            "http://[::1.2.3.4.5]",
+            "http://[::1.2.3.256]",
+            "http://[1:2:3:4:5:1.2.3.4]",
+            "http://[1:2:3:4:5:6:7:1.2.3.4]",
+        ] {
+            assert_eq!(
+                parse_uri(text),
+                Err(UriError {
+                    offset: 8,
+                    reason: IP_LITERAL,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// An IPvFuture address has one or more hexadecimal version digits, a dot,
+    /// and one or more address characters.
+    #[test]
+    fn ipvfuture_forms_are_validated() {
+        assert!(parse_uri("http://[V1.fe:80]").is_ok());
+        for text in ["http://[v1.]", "http://[vG.x]", "http://[v1.x|y]"] {
+            assert_eq!(
+                parse_uri(text),
+                Err(UriError {
+                    offset: 8,
+                    reason: IP_LITERAL,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// A bad percent escape in a query or a fragment gives its offset.
+    #[test]
+    fn query_and_fragment_errors_give_the_offset() {
+        for (text, offset, reason) in [
+            ("?q%2", 2, PERCENT),
+            ("#a%zz", 2, PERCENT),
+            ("?q ", 2, CHARACTER),
+            ("#a|", 2, CHARACTER),
+        ] {
+            assert_eq!(
+                parse_reference(text),
+                Err(UriError { offset, reason }),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// A colon is forbidden only in the first segment of a relative path
+    /// without a scheme or an authority.
+    #[test]
+    fn path_colon_rules_follow_the_first_segment() {
+        for text in ["/a:b", "a/b:c", "//h/a:b"] {
+            assert!(parse_reference(text).is_ok(), "{text:?} parses");
         }
     }
 }
