@@ -4,9 +4,11 @@
 //! pinned archive to `data/`. The subcommand `requirements` derives the
 //! requirement statuses from the tests and writes `requirements` of the
 //! traceability record. The subcommand `surface <listing>` compares a
-//! `cargo public-api` listing with the operation entries of the record. Each
-//! command uses the archive reader or the record, so a copy, a status and a
-//! surface check agree with the pinned archive and the committed record.
+//! `cargo public-api` listing with the operation entries of the record. The
+//! subcommand `gen` writes the generated model, and `gen --check` compares it
+//! with the committed files. Each command uses the archive reader or the
+//! record, so a copy, a status and a surface check agree with the pinned
+//! archive and the committed record.
 
 use std::env;
 use std::fs;
@@ -17,7 +19,7 @@ use xtask::{DATA_DIR, RECORD, VENDORED, pinned_archive};
 
 /// The usage lines for a call with no subcommand, an unknown subcommand, or a
 /// wrong number of arguments.
-const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>";
+const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>\n       cargo xtask gen\n       cargo xtask gen --check";
 
 /// Runs the subcommand named by the first argument.
 ///
@@ -32,6 +34,8 @@ fn main() -> ExitCode {
         (Some("vendor"), []) => vendor().map(|()| String::new()),
         (Some("requirements"), []) => requirements(),
         (Some("surface"), [listing]) => surface(listing),
+        (Some("gen"), []) => write_model(),
+        (Some("gen"), [flag]) if flag == "--check" => check_model(),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -85,6 +89,28 @@ fn surface(listing: &str) -> Result<String, String> {
         )),
         Err(failures) => Err(failures.join("\n")),
     }
+}
+
+/// Writes the generated model below the repository root.
+///
+/// The repository root is the parent directory of the manifest directory of
+/// `xtask`. The function returns the summary line of the command.
+fn write_model() -> Result<String, String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the xtask manifest directory has a parent");
+    xtask::generate::write(root)
+}
+
+/// Compares the committed model with a fresh generation.
+///
+/// The repository root is the parent directory of the manifest directory of
+/// `xtask`. The function returns the summary line of the command.
+fn check_model() -> Result<String, String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the xtask manifest directory has a parent");
+    xtask::generate::check(root)
 }
 
 /// Writes each file of `VENDORED` from the verified archive to `data/`.

@@ -22,6 +22,11 @@ src/v1/json/canonical.rs  the canonical JSON form and its unit tests
 src/v1/json/location.rs  Step, Location and the RFC 9535 Normalized Path rendering
 src/v1/json/read.rs   the JSON reader and its unit tests
 src/v1/json/tests.rs  the archive tests, the canonical form tests, the small-stack tests and the benchmark
+src/v1/model.rs       the module, the declarations and the re-exports of the generated model
+src/v1/model/types.rs  the 244 manifest types, generated
+src/v1/model/scalar.rs  the 15 constrained scalar types, generated
+src/v1/model/keys.rs  the OSCAL key of each field of the generated model
+src/v1/model/tests.rs  the tests of the generated model
 src/v1/pattern.rs     the pattern translator, the compiled pattern and the cache
 src/v1/pattern/translate.rs  the translator of the two pattern dialects and its unit tests
 src/v1/pattern/tests.rs  the behavior tests and the archive tests of the patterns
@@ -51,7 +56,9 @@ xtask/src/requirements.rs  the test scanner, the derivation of the statuses and 
 xtask/src/requirements/tests.rs  the unit tests and the archive-backed tests of the derivation
 xtask/src/surface.rs    the reader of the public-api listing and the surface check
 xtask/src/surface/tests.rs  the unit tests of the surface check
-xtask/src/main.rs     cargo xtask vendor, cargo xtask requirements, cargo xtask surface
+xtask/src/generate.rs   the generator of the typed model
+xtask/src/generate/tests.rs  the unit tests and the archive tests of the generator
+xtask/src/main.rs     cargo xtask vendor, cargo xtask requirements, cargo xtask gen, cargo xtask surface
 xtask/tests/record.rs  the test that runs the binding checker of the pinned archive
 ```
 
@@ -74,6 +81,8 @@ mise run check-binding
 mise run check-binding --write
 cargo xtask requirements
 cargo xtask vendor
+cargo xtask gen
+cargo xtask gen --check
 mise run surface
 cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture
 mise run fuzz
@@ -86,6 +95,7 @@ verifies the archive and runs its binding checker on the working tree. With `--w
 and `docs/conformance.md`. `cargo xtask vendor` copies the files of the archive into `data/`.
 `cargo xtask requirements` writes `requirements` of `openspec/traceability.json` and no other member; run
 `mise run check-binding --write` after it to refresh `badge` and `docs/conformance.md`.
+`cargo xtask gen` writes the generated model, and `cargo xtask gen --check` compares it with the committed files.
 
 `read_time_grows_linearly` is the benchmark of the JSON reader. It is an ignored test, so the default test run does
 not run it. It reads generated inputs of 10, 25 and 50 MiB, built from the corpus documents, and it prints the time
@@ -94,6 +104,26 @@ corpus documents as seeds. `mise run fuzz-uri` runs the fuzz target `parse_uri` 
 as seeds, and needs the same tools. The task `fuzz` needs the nightly toolchain
 (`rustup toolchain install nightly --profile minimal`) and `cargo-fuzz`
 (`cargo install cargo-fuzz --locked --version 0.13.2`).
+
+## The typed model
+
+`cargo xtask gen` writes `src/v1/model/types.rs`, `src/v1/model/scalar.rs` and `src/v1/model/keys.rs` from
+`data/manifest/1.2.3/names.json` and `data/schemas/1.2.3/oscal_complete_schema.json`. It writes 259 types: the 244
+types of the manifest and 15 constrained scalar types. The command writes no file until the whole manifest and
+schema pass its checks. `cargo xtask gen --check` writes no file and fails when a committed file differs from the
+output. CI runs it in the `lint` job.
+
+The generated files are committed. `#[rustfmt::skip]` keeps `cargo fmt` away from them, because the generator and
+the formatter must not both write one file.
+
+The compile time is the `real` time of `cargo build -p oscal-bindings --locked` after
+`cargo clean -p oscal-bindings`, and of the `--release` build after `cargo clean -p oscal-bindings --release`.
+The machine was an Apple M4 Max, and `rustc --version` was `rustc 1.100.1 (20ddd0171 2026-11-25)`.
+
+| Profile | Before the model | With the model |
+|---|---|---|
+| debug | 0.18 s | 0.54 s |
+| release | 0.21 s | 0.58 s |
 
 ## The corpus result
 
@@ -181,7 +211,7 @@ ignores.
 
 To move the pin, follow "A pin move" in the contract store block of `AGENTS.md`. Extract the new archive to a temporary
 directory, and run its `templates/binding/bin/install.sh` in the root of the repository with no `--sha256`. Then run
-`cargo xtask vendor`, and set `SPEC_VERSION` in `src/v1.rs`. On a new OSCAL release, set `OSCAL_RELEASE` and
+`cargo xtask vendor`, `cargo xtask gen`, and set `SPEC_VERSION` in `src/v1.rs`. On a new OSCAL release, set `OSCAL_RELEASE` and
 `VENDORED` as well. Do these steps as well:
 
 1. For each `operations` entry with `binding-local`, read the index of the new release. When a contract requirement

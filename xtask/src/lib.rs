@@ -6,6 +6,7 @@
 //! of the archive. It writes nothing. Each failure is one message, because each
 //! caller only prints the message and then stops.
 
+pub mod generate;
 pub mod requirements;
 pub mod surface;
 

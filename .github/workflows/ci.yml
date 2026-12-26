@@ -1,8 +1,9 @@
 name: CI
 
 # Builds and tests the crate on stable and on the minimum supported Rust version, on Linux and
-# macOS. The lint job checks the format, clippy, the dependency licenses, and the package contents.
-# The surface job compares the public API with the operations of the traceability record.
+# macOS. The lint job checks the format, clippy, the generated model, the dependency licenses,
+# and the package contents. The surface job compares the public API with the operations of the
+# traceability record.
 
 on:
   push:
@@ -49,6 +50,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: cargo +stable fmt --all --check
       - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo +stable xtask gen --check
       - run: cargo deny check
       - name: Check the package contents
         run: |

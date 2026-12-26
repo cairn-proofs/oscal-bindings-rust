@@ -4,7 +4,8 @@
 //! with no import, lookup or resource read. The archive hash lives in
 //! `openspec/traceability.json`, not in code. The types [`Category`],
 //! [`Entry`], [`Error`] and [`Version`] hold the error model of the first
-//! OSCAL major version.
+//! OSCAL major version. The public module [`model`] holds the typed model of
+//! the naming manifest.
 
 mod error;
 
@@ -12,6 +13,9 @@ mod error;
 mod corpus;
 
 pub use error::{Category, Entry, Error, Version};
+
+/// The typed model of the naming manifest.
+pub mod model;
 
 #[cfg_attr(
     not(any(test, fuzzing)),
