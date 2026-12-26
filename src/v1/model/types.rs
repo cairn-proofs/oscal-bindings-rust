@@ -194,6 +194,7 @@ pub struct AssessmentAssets {
     /// The member `components`.
     pub components: Vec<SystemComponent>,
     /// The member `assessment-platforms`.
+    /// This member is required.
     pub assessment_platforms: Vec<AssessmentPlatform>,
 }
 
@@ -535,6 +536,7 @@ pub struct AssessmentResults {
     /// Used to define data objects that are used in the assessment plan, that do not appear in the referenced SSP.
     pub local_definitions: Option<AssessmentResultsLocalDefinitions>,
     /// The member `results`.
+    /// This member is required.
     pub results: Vec<Result>,
     /// A collection of resources that may be referenced from within the OSCAL document instance.
     pub back_matter: Option<BackMatter>,
@@ -622,6 +624,7 @@ pub struct AssessmentSubjectPlaceholder {
     /// A human-readable description of intent of this assessment subject placeholder.
     pub description: Option<MarkupMultilineDatatype>,
     /// The member `sources`.
+    /// This member is required.
     pub sources: Vec<AssessmentSubjectPlaceholderSource>,
     /// The member `props`.
     pub props: Vec<Property>,
@@ -753,6 +756,7 @@ pub struct AssessmentSubjectWithIncludeSubjects {
     /// The member `links`.
     pub links: Vec<Link>,
     /// The member `include-subjects`.
+    /// This member is required.
     pub include_subjects: Vec<SelectSubjectById>,
     /// The member `exclude-subjects`.
     pub exclude_subjects: Vec<SelectSubjectById>,
@@ -839,6 +843,7 @@ pub struct AuthorizedPrivilege {
     /// A summary of the privilege's purpose within the system.
     pub description: Option<MarkupMultilineDatatype>,
     /// The member `functions-performed`.
+    /// This member is required.
     pub functions_performed: Vec<StringDatatype>,
 }
 
@@ -1417,6 +1422,7 @@ pub struct Characterization {
     /// Identifies the source of the finding, such as a tool, interviewed person, or activity.
     pub origin: Origin,
     /// The member `facets`.
+    /// This member is required.
     pub facets: Vec<CharacterizationFacet>,
 }
 
@@ -1472,23 +1478,23 @@ impl CharacterizationFacet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CharacterizationFacetSystem {
-    /// The value `<http://fedramp.gov`.>
+    /// The value `<http://fedramp.gov>`.
     HttpFedrampGov,
-    /// The value `<http://fedramp.gov/ns/oscal`.>
+    /// The value `<http://fedramp.gov/ns/oscal>`.
     HttpFedrampGovNsOscal,
-    /// The value `<http://csrc.nist.gov/ns/oscal`.>
+    /// The value `<http://csrc.nist.gov/ns/oscal>`.
     HttpCsrcNistGovNsOscal,
-    /// The value `<http://csrc.nist.gov/ns/oscal/unknown`.>
+    /// The value `<http://csrc.nist.gov/ns/oscal/unknown>`.
     HttpCsrcNistGovNsOscalUnknown,
-    /// The value `<http://cve.mitre.org`.>
+    /// The value `<http://cve.mitre.org>`.
     HttpCveMitreOrg,
-    /// The value `<http://www.first.org/cvss/v2.0`.>
+    /// The value `<http://www.first.org/cvss/v2.0>`.
     HttpWwwFirstOrgCvssV2_0,
-    /// The value `<http://www.first.org/cvss/v3.0`.>
+    /// The value `<http://www.first.org/cvss/v3.0>`.
     HttpWwwFirstOrgCvssV3_0,
-    /// The value `<http://www.first.org/cvss/v3.1`.>
+    /// The value `<http://www.first.org/cvss/v3.1>`.
     HttpWwwFirstOrgCvssV3_1,
-    /// The value `<https://www.first.org/cvss/v4-0`.>
+    /// The value `<https://www.first.org/cvss/v4-0>`.
     HttpsWwwFirstOrgCvssV4_0,
     /// A value that is not in the list of allowed values of this OSCAL release.
     ///
@@ -1565,6 +1571,7 @@ pub struct ComponentDefinitionControlImplementation {
     /// The member `set-parameters`.
     pub set_parameters: Vec<SetParameter>,
     /// The member `implemented-requirements`.
+    /// This member is required.
     pub implemented_requirements: Vec<ComponentDefinitionImplementedRequirement>,
 }
 
@@ -1876,6 +1883,7 @@ pub struct ControlObjectiveSelectionWithIncludeObjectives {
     /// The member `links`.
     pub links: Vec<Link>,
     /// The member `include-objectives`.
+    /// This member is required.
     pub include_objectives: Vec<SelectObjectiveById>,
     /// The member `exclude-objectives`.
     pub exclude_objectives: Vec<SelectObjectiveById>,
@@ -1954,6 +1962,7 @@ pub struct ControlSelectionWithIncludeControls {
     /// The member `links`.
     pub links: Vec<Link>,
     /// The member `include-controls`.
+    /// This member is required.
     pub include_controls: Vec<AssessmentCommonSelectControlById>,
     /// The member `exclude-controls`.
     pub exclude_controls: Vec<AssessmentCommonSelectControlById>,
@@ -2226,7 +2235,7 @@ impl DocumentId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DocumentIdScheme {
-    /// The value `<http://www.doi.org/`.>
+    /// The value `<http://www.doi.org/>`.
     HttpWwwDoiOrg,
     /// A value that is not in the list of allowed values of this OSCAL release.
     ///
@@ -2436,6 +2445,7 @@ pub struct GapSummary {
     /// A machine-oriented, globally unique identifier with cross-instance scope that can be used to reference this mapping gap summary elsewhere in this or other OSCAL instances. The locally defined UUID of the SSP can be used to reference the data item locally or globally (e.g., in an imported OSCAL instance).This UUID should be assigned per-subject, which means it should be consistently used to identify the same subject across revisions of the document.
     pub uuid: UuidDatatype,
     /// The member `unmapped-controls`.
+    /// This member is required.
     pub unmapped_controls: Vec<ControlCommonSelectControlById>,
 }
 
@@ -2734,6 +2744,7 @@ pub struct ImportWithIncludeControls {
     /// A resolvable URL reference to the base catalog or profile that this profile is tailoring.
     pub href: Option<UriReferenceDatatype>,
     /// The member `include-controls`.
+    /// This member is required.
     pub include_controls: Vec<ControlCommonSelectControlById>,
     /// The member `exclude-controls`.
     pub exclude_controls: Vec<ControlCommonSelectControlById>,
@@ -2859,7 +2870,7 @@ impl InformationTypeCategorization {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InformationTypeCategorizationSystem {
-    /// The value `<http://doi.org/10.6028/NIST.SP.800-60v2r1`.>
+    /// The value `<http://doi.org/10.6028/NIST.SP.800-60v2r1>`.
     HttpDoiOrg10_6028NistSp800_60v2r1,
     /// A value that is not in the list of allowed values of this OSCAL release.
     ///
@@ -2942,6 +2953,7 @@ pub struct InsertControlsWithIncludeControls {
     /// A designation of how a selection of controls in a profile is to be ordered.
     pub order: Option<InsertControlsOrder>,
     /// The member `include-controls`.
+    /// This member is required.
     pub include_controls: Vec<ControlCommonSelectControlById>,
     /// The member `exclude-controls`.
     pub exclude_controls: Vec<ControlCommonSelectControlById>,
@@ -3122,6 +3134,7 @@ pub struct LocalObjective {
     /// The member `links`.
     pub links: Vec<Link>,
     /// The member `parts`.
+    /// This member is required.
     pub parts: Vec<Part>,
     /// Additional commentary about the containing object.
     pub remarks: Option<MarkupMultilineDatatype>,
@@ -3181,8 +3194,10 @@ pub struct Map {
     /// The relationship type for the mapping entry, which describes the relationship between the effective requirements of the specified source and target sets in the context of the matching-rationale method globaly defined in the provenance unless overwritten locally in the map. The relationship type and the matching-rationale must be used together. However, more than one matching-rationale method may apply to a source and target pair.
     pub relationship: TokenDatatype,
     /// The member `sources`.
+    /// This member is required.
     pub sources: Vec<MappingItem>,
     /// The member `targets`.
+    /// This member is required.
     pub targets: Vec<MappingItem>,
     /// The member `qualifiers`.
     pub qualifiers: Vec<QualifierItem>,
@@ -3237,6 +3252,7 @@ pub struct Mapping {
     /// A reference to a resource that is either the source or the target of a mapping.
     pub target_resource: MappingResourceReference,
     /// The member `maps`.
+    /// This member is required.
     pub maps: Vec<Map>,
     /// The member `props`.
     pub props: Vec<Property>,
@@ -3870,7 +3886,7 @@ impl MetadataPartyExternalId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MetadataPartyExternalIdScheme {
-    /// The value `<http://orcid.org/`.>
+    /// The value `<http://orcid.org/>`.
     HttpOrcidOrg,
     /// A value that is not in the list of allowed values of this OSCAL release.
     ///
@@ -4413,6 +4429,7 @@ pub struct Observation {
     /// The member `links`.
     pub links: Vec<Link>,
     /// The member `methods`.
+    /// This member is required.
     pub methods: Vec<ObservationMethod>,
     /// The member `types`.
     pub types: Vec<ObservationType>,
@@ -4557,6 +4574,7 @@ impl ObservationType {
 #[non_exhaustive]
 pub struct Origin {
     /// The member `actors`.
+    /// This member is required.
     pub actors: Vec<OriginActor>,
     /// The member `related-tasks`.
     pub related_tasks: Vec<RelatedTask>,
@@ -4927,6 +4945,7 @@ pub struct PlanOfActionAndMilestones {
     /// The member `findings`.
     pub findings: Vec<Finding>,
     /// The member `poam-items`.
+    /// This member is required.
     pub poam_items: Vec<PoamItem>,
     /// A collection of resources that may be referenced from within the OSCAL document instance.
     pub back_matter: Option<BackMatter>,
@@ -5025,6 +5044,7 @@ impl PoamItem {
 #[non_exhaustive]
 pub struct PoamItemOrigin {
     /// The member `actors`.
+    /// This member is required.
     pub actors: Vec<OriginActor>,
 }
 
@@ -5118,6 +5138,7 @@ pub struct Profile {
     /// Provides information about the containing document, and defines concepts that are shared across the document.
     pub metadata: Metadata,
     /// The member `imports`.
+    /// This member is required.
     pub imports: Vec<Import>,
     /// Provides structuring directives that instruct how controls are organized after profile resolution.
     pub merge: Option<Merge>,
@@ -5483,6 +5504,7 @@ pub struct RelatedTaskIdentifiedSubject {
     /// A machine-oriented identifier reference to a unique assessment subject placeholder defined by this task.
     pub subject_placeholder_uuid: UuidDatatype,
     /// The member `subjects`.
+    /// This member is required.
     pub subjects: Vec<AssessmentSubject>,
 }
 
@@ -5616,6 +5638,7 @@ pub struct ResponsibleParty {
     /// A reference to a role performed by a party.
     pub role_id: TokenDatatype,
     /// The member `party-uuids`.
+    /// This member is required.
     pub party_uuids: Vec<UuidDatatype>,
     /// The member `props`.
     pub props: Vec<Property>,
@@ -5737,6 +5760,7 @@ impl Result {
 #[non_exhaustive]
 pub struct ResultAssessmentLog {
     /// The member `entries`.
+    /// This member is required.
     pub entries: Vec<ResultAssessmentLogEntry>,
 }
 
@@ -5804,6 +5828,7 @@ pub struct ResultAttestation {
     /// The member `responsible-parties`.
     pub responsible_parties: Vec<ResponsibleParty>,
     /// The member `parts`.
+    /// This member is required.
     pub parts: Vec<AssessmentPart>,
 }
 
@@ -5861,6 +5886,7 @@ pub struct ReviewedControls {
     /// The member `links`.
     pub links: Vec<Link>,
     /// The member `control-selections`.
+    /// This member is required.
     pub control_selections: Vec<ControlSelection>,
     /// The member `control-objective-selections`.
     pub control_objective_selections: Vec<ControlObjectiveSelection>,
@@ -5950,6 +5976,7 @@ impl Risk {
 #[non_exhaustive]
 pub struct RiskLog {
     /// The member `entries`.
+    /// This member is required.
     pub entries: Vec<RiskLogEntry>,
 }
 
@@ -6200,6 +6227,7 @@ pub struct SetParameter {
     /// A human-oriented reference to a parameter within a control, who's catalog has been imported into the current implementation context.
     pub param_id: TokenDatatype,
     /// The member `values`.
+    /// This member is required.
     pub values: Vec<StringDatatype>,
     /// Additional commentary about the containing object.
     pub remarks: Option<MarkupMultilineDatatype>,
@@ -6227,6 +6255,7 @@ pub struct SspControlImplementation {
     /// The member `set-parameters`.
     pub set_parameters: Vec<SetParameter>,
     /// The member `implemented-requirements`.
+    /// This member is required.
     pub implemented_requirements: Vec<SspImplementedRequirement>,
 }
 
@@ -6450,6 +6479,7 @@ impl SubjectType {
 #[non_exhaustive]
 pub struct SystemCharacteristics {
     /// The member `system-ids`.
+    /// This member is required.
     pub system_ids: Vec<SystemId>,
     /// The full name of the system.
     pub system_name: StringDatatype,
@@ -6703,15 +6733,15 @@ impl SystemId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SystemIdIdentifierType {
-    /// The value `<http://fedramp.gov`.>
+    /// The value `<http://fedramp.gov>`.
     HttpFedrampGov,
-    /// The value `<http://fedramp.gov/ns/oscal`.>
+    /// The value `<http://fedramp.gov/ns/oscal>`.
     HttpFedrampGovNsOscal,
-    /// The value `<https://ietf.org/rfc/rfc4122`.>
+    /// The value `<https://ietf.org/rfc/rfc4122>`.
     HttpsIetfOrgRfcRfc4122,
-    /// The value `<http://ietf.org/rfc/rfc4122`.>
+    /// The value `<http://ietf.org/rfc/rfc4122>`.
     HttpIetfOrgRfcRfc4122,
-    /// The value `<http://datatracker.ietf.org/doc/html/rfc4122`.>
+    /// The value `<http://datatracker.ietf.org/doc/html/rfc4122>`.
     HttpDatatrackerIetfOrgDocHtmlRfc4122,
     /// A value that is not in the list of allowed values of this OSCAL release.
     ///
@@ -6746,6 +6776,7 @@ pub struct SystemImplementation {
     /// The member `users`.
     pub users: Vec<SystemUser>,
     /// The member `components`.
+    /// This member is required.
     pub components: Vec<SystemComponent>,
     /// The member `inventory-items`.
     pub inventory_items: Vec<InventoryItem>,
@@ -6816,6 +6847,7 @@ pub struct SystemInformation {
     /// The member `links`.
     pub links: Vec<Link>,
     /// The member `information-types`.
+    /// This member is required.
     pub information_types: Vec<InformationType>,
 }
 
@@ -7002,6 +7034,7 @@ pub struct TaskAssociatedActivity {
     /// The member `responsible-roles`.
     pub responsible_roles: Vec<ResponsibleRole>,
     /// The member `subjects`.
+    /// This member is required.
     pub subjects: Vec<AssessmentSubject>,
     /// Additional commentary about the containing object.
     pub remarks: Option<MarkupMultilineDatatype>,
@@ -7323,9 +7356,9 @@ impl ThreatId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ThreatIdSystem {
-    /// The value `<http://fedramp.gov`.>
+    /// The value `<http://fedramp.gov>`.
     HttpFedrampGov,
-    /// The value `<http://fedramp.gov/ns/oscal`.>
+    /// The value `<http://fedramp.gov/ns/oscal>`.
     HttpFedrampGovNsOscal,
     /// A value that is not in the list of allowed values of this OSCAL release.
     ///

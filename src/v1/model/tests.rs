@@ -309,3 +309,35 @@ fn keys_map_fields_to_oscal_keys() {
     let document = keys_of("CatalogDocument");
     assert!(document.contains(&("schema", "$schema")), "{document:?}");
 }
+
+/// Decision 4: a checked scalar constructor reports the definition and the
+/// reason in the builder error.
+#[test]
+fn scalar_constructor_errors_name_the_definition_and_reason() {
+    let error = StringDatatype::new(" a").expect_err("the string has leading whitespace");
+    assert_eq!(error.category(), Category::Builder);
+    assert_eq!(
+        error.message(),
+        "the value is not a valid StringDatatype: it does not match the pattern of the vendored schema"
+    );
+
+    let error = DecimalDatatype::new(".5").expect_err("the decimal is not a JSON number");
+    assert_eq!(
+        error.message(),
+        "the value is not a valid DecimalDatatype: it is not a JSON number"
+    );
+
+    let error = PositiveIntegerDatatype::new(0).expect_err("the integer is zero");
+    assert_eq!(
+        error.message(),
+        "the value is not a valid PositiveIntegerDatatype: it is 0"
+    );
+
+    let error = DateDatatype::new("2024-13-01").expect_err("the date is invalid");
+    assert!(
+        error
+            .message()
+            .starts_with("the value is not a valid DateDatatype: "),
+        "{error}"
+    );
+}

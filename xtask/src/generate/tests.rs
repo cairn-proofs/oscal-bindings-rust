@@ -4,10 +4,13 @@
 //! tests read the pinned archive through `xtask::pinned_archive`, so they fail
 //! when `OSCAL_SPECS_ARCHIVE` is missing.
 
+use std::fs;
+use std::path::{Path, PathBuf};
+
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{MODEL_DIR, field_name, generate, upper_camel};
+use super::{MODEL_DIR, check, escape_doc, field_name, generate, upper_camel, write};
 
 /// Builds the manifest and schema bytes for a small `types` array.
 ///
@@ -556,4 +559,380 @@ fn archive_fields_match_the_schema() {
         field_count, 982,
         "the fields of all object and document types"
     );
+}
+
+/// Returns one generated file by name.
+fn output_file<'a>(files: &'a [(&'static str, String)], name: &str) -> &'a str {
+    &files
+        .iter()
+        .find(|(candidate, _)| *candidate == name)
+        .unwrap_or_else(|| panic!("{name} is an output"))
+        .1
+}
+
+/// Returns an empty temporary directory that is unique to this test.
+fn temp_root(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "oscal-bindings-generate-{name}-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).expect("the temporary directory is created");
+    root
+}
+
+/// Copies the vendored manifest and schema below `root`.
+fn copy_vendored_data(root: &Path) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the xtask manifest directory has a parent")
+        .join(crate::DATA_DIR);
+    for relative in [crate::VENDORED[0], crate::VENDORED[1]] {
+        let target = root.join(crate::DATA_DIR).join(relative);
+        fs::create_dir_all(target.parent().expect("a data file has a parent"))
+            .expect("the data directory is created");
+        fs::copy(source.join(relative), &target).expect("the vendored file is copied");
+    }
+}
+
+/// Review finding 1 and decision 8: an autolink keeps trailing punctuation
+/// outside, and the escaped characters stay text for rustdoc.
+#[test]
+fn doc_autolinks_keep_trailing_punctuation_outside() {
+    assert_eq!(
+        escape_doc("The value `http://fedramp.gov/ns/oscal`."),
+        "The value `<http://fedramp.gov/ns/oscal>`."
+    );
+    assert_eq!(
+        escape_doc("A name. https://www.w3.org/TR/xmlschema11-2/#NCName."),
+        "A name. <https://www.w3.org/TR/xmlschema11-2/#NCName>."
+    );
+    let bs = char::from(92);
+    assert_eq!(
+        escape_doc("A [link] and *emphasis* with <tag>."),
+        format!("A {bs}[link{bs}] and {bs}*emphasis{bs}* with {bs}<tag{bs}>."),
+        "the punctuation and brackets stay outside the escaped text"
+    );
+
+    let types = json!([{
+        "kind": "enum",
+        "name": "Namespace",
+        "closed": true,
+        "sites": ["#/definitions/namespace"]
+    }]);
+    let extra = json!({
+        "namespace": { "enum": ["http://fedramp.gov/ns/oscal"] },
+        "TokenDatatype": {
+            "type": "string",
+            "pattern": "^.*$",
+            "description": "A non-colonized name. https://www.w3.org/TR/xmlschema11-2/#NCName."
+        }
+    });
+    let (names, schema) = manifest(types, extra);
+    let files = generate(&names, &schema).expect("the manifest generates");
+    let types = output_file(&files, "types.rs");
+    assert!(
+        types.contains("    /// The value `<http://fedramp.gov/ns/oscal>`.\n"),
+        "{types}"
+    );
+    let scalar = output_file(&files, "scalar.rs");
+    assert!(
+        scalar
+            .contains("/// A non-colonized name. <https://www.w3.org/TR/xmlschema11-2/#NCName>.\n"),
+        "{scalar}"
+    );
+}
+
+/// Review finding 2 and decision 5: the field doc marks a required array, and
+/// marks no optional array or required scalar.
+#[test]
+fn required_array_fields_say_that_they_are_required() {
+    let types = json!([{
+        "kind": "object",
+        "name": "Bag",
+        "sites": ["#/definitions/bag"]
+    }]);
+    let extra = json!({
+        "bag": {
+            "type": "object",
+            "properties": {
+                "name": { "$ref": "#/definitions/StringDatatype" },
+                "needed": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "$ref": "#/definitions/TokenDatatype" }
+                },
+                "extra": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "$ref": "#/definitions/TokenDatatype" }
+                }
+            },
+            "required": ["name", "needed"]
+        }
+    });
+    let text = types_for(types, extra).expect("the object generates");
+    assert!(
+        text.contains(
+            "    /// The member `needed`.\n    /// This member is required.\n    pub needed: Vec<TokenDatatype>,\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("    /// The member `extra`.\n    pub extra: Vec<TokenDatatype>,\n"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("/// The member `extra`.\n    /// This member is required."),
+        "{text}"
+    );
+    assert!(
+        text.contains("    /// The member `name`.\n    pub name: StringDatatype,\n"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("/// The member `name`.\n    /// This member is required."),
+        "{text}"
+    );
+}
+
+/// Decision 8: a field without its own description uses the description of
+/// the definition that its `$ref` names.
+#[test]
+fn field_docs_use_the_description_of_a_ref_target() {
+    let types = json!([{
+        "kind": "object",
+        "name": "Thing",
+        "sites": ["#/definitions/thing"]
+    }]);
+    let extra = json!({
+        "StringDatatype": {
+            "type": "string",
+            "pattern": "^.*$",
+            "description": "A string value."
+        },
+        "thing": {
+            "type": "object",
+            "properties": {
+                "name": { "$ref": "#/definitions/StringDatatype" }
+            }
+        }
+    });
+    let text = types_for(types, extra).expect("the object generates");
+    assert!(
+        text.contains("    /// A string value.\n    pub name: Option<StringDatatype>,\n"),
+        "{text}"
+    );
+}
+
+/// Decision 10.2: a manifest or a schema that is not JSON names the input.
+#[test]
+fn malformed_inputs_are_errors() {
+    let (names, schema) = manifest(json!([]), json!({}));
+    let error = generate("{not JSON", &schema).expect_err("the manifest is not JSON");
+    assert!(error.contains("names.json is not JSON"), "{error}");
+
+    let error = generate(&names, b"not JSON").expect_err("the schema is not JSON");
+    assert!(
+        error.contains("oscal_complete_schema.json is not JSON"),
+        "{error}"
+    );
+}
+
+/// Decision 10.3: `format` and `schema.file` each name the member, the actual
+/// value and the expected value.
+#[test]
+fn manifest_headers_are_validated() {
+    let (names, schema) = manifest(json!([]), json!({}));
+    let mut value: Value = serde_json::from_str(&names).expect("the manifest is JSON");
+    value["format"] = json!(2);
+    let changed = serde_json::to_string(&value).expect("the manifest serializes");
+    let error = generate(&changed, &schema).expect_err("the format differs");
+    assert!(error.contains("format is 2, expected 1"), "{error}");
+
+    let mut value: Value = serde_json::from_str(&names).expect("the manifest is JSON");
+    value["schema"]["file"] = json!("other_schema.json");
+    let changed = serde_json::to_string(&value).expect("the manifest serializes");
+    let error = generate(&changed, &schema).expect_err("the schema file differs");
+    assert!(
+        error.contains("schema.file is other_schema.json, expected oscal_complete_schema.json"),
+        "{error}"
+    );
+}
+
+/// Decisions 10.4 and 10.5: a site that does not resolve and two sites that
+/// disagree are errors.
+#[test]
+fn missing_and_inconsistent_sites_are_errors() {
+    let types = json!([{
+        "kind": "object",
+        "name": "Missing",
+        "sites": ["#/definitions/nope"]
+    }]);
+    let error = types_for(types, json!({})).expect_err("the site is missing");
+    assert!(
+        error.contains("Missing: the site #/definitions/nope is not in the schema"),
+        "{error}"
+    );
+
+    let types = json!([{
+        "kind": "object",
+        "name": "Thing",
+        "sites": ["#/definitions/a", "#/definitions/b"]
+    }]);
+    let extra = json!({
+        "a": {
+            "type": "object",
+            "properties": { "x": { "$ref": "#/definitions/StringDatatype" } }
+        },
+        "b": {
+            "type": "object",
+            "properties": { "y": { "$ref": "#/definitions/StringDatatype" } }
+        }
+    });
+    let error = types_for(types, extra).expect_err("the sites differ");
+    assert!(
+        error.contains("Thing: the sites #/definitions/a and #/definitions/b differ"),
+        "{error}"
+    );
+}
+
+/// Decision 10.6: a scalar definition with a different schema type or without
+/// its pattern is rejected.
+#[test]
+fn scalar_definitions_must_match_the_table() {
+    let extra = json!({
+        "StringDatatype": { "type": "number", "pattern": "^.*$" }
+    });
+    let error = types_for(json!([]), extra).expect_err("the type differs");
+    assert!(
+        error
+            .contains("StringDatatype: the schema type is number, the scalar table expects string"),
+        "{error}"
+    );
+
+    let extra = json!({
+        "TokenDatatype": { "type": "string" }
+    });
+    let error = types_for(json!([]), extra).expect_err("the pattern is missing");
+    assert!(
+        error.contains("TokenDatatype: TOKEN_DATATYPE_PATTERN needs a pattern in the schema"),
+        "{error}"
+    );
+}
+
+/// Decision 10.6: an open enum whose other branch maps to no scalar is an
+/// error.
+#[test]
+fn open_enum_without_a_datatype_branch_is_an_error() {
+    let types = json!([{
+        "kind": "enum",
+        "name": "Odd",
+        "closed": false,
+        "sites": ["#/definitions/odd/anyOf/1"]
+    }]);
+    let extra = json!({
+        "odd": {
+            "anyOf": [
+                { "enum": ["a"] },
+                { "enum": ["a", "b"] }
+            ]
+        }
+    });
+    let error = types_for(types, extra).expect_err("the enum has no scalar base");
+    assert!(
+        error.contains("Odd: the open enum site #/definitions/odd/anyOf/1 has no datatype branch"),
+        "{error}"
+    );
+}
+
+/// Decision 10.7: a manifest type may not take the name of a generated scalar
+/// type.
+#[test]
+fn manifest_names_may_not_collide_with_scalar_types() {
+    let types = json!([{
+        "kind": "object",
+        "name": "TokenDatatype",
+        "sites": ["#/definitions/thing"]
+    }]);
+    let error = types_for(types, json!({ "thing": { "type": "object" } }))
+        .expect_err("the manifest name is a scalar name");
+    assert!(
+        error.contains("TokenDatatype: the manifest name is also the scalar name of TokenDatatype"),
+        "{error}"
+    );
+}
+
+/// Decision 6: a key that gives a name Rust reserves, or no identifier, is an
+/// error.
+#[test]
+fn reserved_and_invalid_field_names_are_errors() {
+    for key in ["self", "super", "crate", "Self"] {
+        let error = field_name(key).expect_err("the name is reserved");
+        assert!(
+            error.contains("gives a name that Rust reserves"),
+            "{key}: {error}"
+        );
+    }
+    let error = field_name("1value").expect_err("the name starts with a digit");
+    assert!(error.contains("gives no Rust identifier"), "{error}");
+}
+
+/// Decisions 1, 10.1 and 10.10: `write` reads the data and writes the model,
+/// `check` accepts the written model, and a changed or missing file is named.
+#[test]
+fn write_and_check_report_file_state() {
+    let root = temp_root("write-check");
+    let error = write(&root).expect_err("the data is missing");
+    assert!(error.contains("names.json"), "{error}");
+    assert!(error.contains("cannot be read"), "{error}");
+    assert!(
+        !root.join(MODEL_DIR).exists(),
+        "a failed generation writes no model"
+    );
+
+    copy_vendored_data(&root);
+    assert_eq!(
+        write(&root).expect("the model is written"),
+        "wrote 3 files (259 types)"
+    );
+    assert_eq!(
+        check(&root).expect("the written model matches"),
+        "gen --check: ok (3 files)"
+    );
+
+    let types = root.join(MODEL_DIR).join("types.rs");
+    let mut text = fs::read_to_string(&types).expect("types.rs can be read");
+    text.push_str("// stale\n");
+    fs::write(&types, text).expect("types.rs is written");
+    let error = check(&root).expect_err("the file differs");
+    assert!(
+        error.contains("src/v1/model/types.rs differs from the output of cargo xtask gen"),
+        "{error}"
+    );
+    assert!(
+        error.contains("run cargo xtask gen and commit the files"),
+        "{error}"
+    );
+
+    fs::remove_file(root.join(MODEL_DIR).join("scalar.rs")).expect("scalar.rs is removed");
+    let error = check(&root).expect_err("the file is missing");
+    assert!(
+        error.contains("src/v1/model/scalar.rs differs from the output of cargo xtask gen"),
+        "{error}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Decision 10.9: a model directory that cannot be created names the path.
+#[test]
+fn write_reports_a_directory_it_cannot_create() {
+    let root = temp_root("write-blocked");
+    copy_vendored_data(&root);
+    fs::create_dir_all(root.join("src/v1")).expect("the parent is created");
+    fs::write(root.join(MODEL_DIR), b"not a directory").expect("the blocking file is written");
+    let error = write(&root).expect_err("the model directory cannot be created");
+    assert!(error.contains(MODEL_DIR), "{error}");
+    assert!(error.contains("cannot be created"), "{error}");
+    let _ = fs::remove_dir_all(&root);
 }

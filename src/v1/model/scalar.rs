@@ -331,7 +331,7 @@ impl ::core::ops::Deref for StringDatatype {
     }
 }
 
-/// A non-colonized name as defined by XML Schema Part 2: Datatypes Second Edition. <https://www.w3.org/TR/xmlschema11-2/#NCName.>
+/// A non-colonized name as defined by XML Schema Part 2: Datatypes Second Edition. <https://www.w3.org/TR/xmlschema11-2/#NCName>.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TokenDatatype(
     /// The checked scalar value. The field is private, so `new` is the only constructor.

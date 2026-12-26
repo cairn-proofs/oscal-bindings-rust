@@ -1179,14 +1179,29 @@ fn push_doc(out: &mut String, text: &str, indent: usize) {
 ///
 /// `[`, `]`, `<`, `>` and `*` get a backslash. An `http://` or `https://` URL
 /// is written as `<URL>`, so rustdoc reads it as a link and not as HTML. The
-/// scan finds the URL before the escaping, so the angle brackets of the link
-/// stay unescaped.
+/// scan finds the URL before the escaping, stops at whitespace and Markdown
+/// delimiters, and leaves trailing sentence punctuation outside the link.
 fn escape_doc(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while !rest.is_empty() {
         if rest.starts_with("http://") || rest.starts_with("https://") {
-            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            let mut end = rest
+                .find(|character: char| {
+                    character.is_whitespace()
+                        || matches!(character, '`' | '[' | ']' | '<' | '>' | '*')
+                })
+                .unwrap_or(rest.len());
+            while end > 0 {
+                let character = rest[..end]
+                    .chars()
+                    .next_back()
+                    .expect("the end is not zero");
+                if !matches!(character, '.' | ',' | ';' | ':' | '!' | '?') {
+                    break;
+                }
+                end -= character.len_utf8();
+            }
             out.push('<');
             push_doc_escaped(&mut out, &rest[..end]);
             out.push('>');
@@ -1270,6 +1285,9 @@ fn render_struct(out: &mut String, entry: &Entry, fields: &[Field], resolver: &R
     writeln!(out, "pub struct {} {{", entry.name).expect("writing to a String cannot fail");
     for field in fields {
         push_doc(out, &field.doc, 4);
+        if field.array && field.required {
+            push_doc(out, "This member is required.", 4);
+        }
         writeln!(out, "    pub {}: {},", field.name, field.rust_type())
             .expect("writing to a String cannot fail");
     }
