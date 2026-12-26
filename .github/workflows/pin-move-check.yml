@@ -14,4 +14,4 @@ permissions:
 
 jobs:
   pin-move-check:
-    uses: cairn-proofs/oscal-bindings-specs/.github/workflows/pin-move-check.yml@e06e792d2b3d6f65b56eb0a9a051682767e0dd37
+    uses: cairn-proofs/oscal-bindings-specs/.github/workflows/pin-move-check.yml@b0218c929d6a76bb66eb945b072f8775c8ffd33a
