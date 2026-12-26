@@ -20,11 +20,12 @@
 //! requirement statuses from the tests and writes `requirements` of the
 //! traceability record. The subcommand `surface <listing>` compares a
 //! `cargo public-api` listing with the operation entries of the record. The
-//! subcommand `headers` checks the license header of each owned source file,
-//! and `headers --fix` inserts a missing header. Each command uses the archive
-//! reader or the record, so a copy, a status and a surface check agree with the
-//! pinned archive and the committed record. The header check reads only
-//! `git ls-files` and the tracked files.
+//! subcommand `gen` writes the generated model, and `gen --check` compares it
+//! with the committed files. The subcommand `headers` checks the license header
+//! of each owned source file, and `headers --fix` inserts a missing header.
+//! Each command uses the archive reader or the record, so a copy, a status and
+//! a surface check agree with the pinned archive and the committed record. The
+//! header check reads only `git ls-files` and the tracked files.
 
 use std::env;
 use std::fs;
@@ -35,7 +36,7 @@ use xtask::{DATA_DIR, RECORD, VENDORED, pinned_archive};
 
 /// The usage lines for a call with no subcommand, an unknown subcommand, or a
 /// wrong number of arguments.
-const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>\n       cargo xtask headers [--fix]";
+const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>\n       cargo xtask gen\n       cargo xtask gen --check\n       cargo xtask headers [--fix]";
 
 /// Runs the subcommand named by the first argument.
 ///
@@ -50,6 +51,8 @@ fn main() -> ExitCode {
         (Some("vendor"), []) => vendor().map(|()| String::new()),
         (Some("requirements"), []) => requirements(),
         (Some("surface"), [listing]) => surface(listing),
+        (Some("gen"), []) => write_model(),
+        (Some("gen"), [flag]) if flag == "--check" => check_model(),
         (Some("headers"), []) => headers(false),
         (Some("headers"), [flag]) if flag == "--fix" => headers(true),
         _ => {
@@ -71,15 +74,20 @@ fn main() -> ExitCode {
     }
 }
 
+/// Returns the repository root: the parent of the `xtask` manifest directory.
+fn repository_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the xtask manifest directory has a parent")
+}
+
 /// Derives the requirement statuses and writes the record.
 ///
 /// The repository root is the parent directory of the manifest directory of
 /// `xtask`. The function returns the summary line of the command. On a failure
 /// it writes nothing and returns every failure.
 fn requirements() -> Result<String, String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the xtask manifest directory has a parent");
+    let root = repository_root();
     xtask::requirements::write_record(root)
 }
 
@@ -90,9 +98,7 @@ fn requirements() -> Result<String, String> {
 /// A listing or record that cannot be read, an invalid `operations` member,
 /// and each surface failure are errors with code 1.
 fn surface(listing: &str) -> Result<String, String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the xtask manifest directory has a parent");
+    let root = repository_root();
     let listing_text =
         fs::read_to_string(listing).map_err(|e| format!("{listing} cannot be read: {e}"))?;
     let record_path = root.join(RECORD);
@@ -107,6 +113,24 @@ fn surface(listing: &str) -> Result<String, String> {
     }
 }
 
+/// Writes the generated model below the repository root.
+///
+/// The repository root is the parent directory of the manifest directory of
+/// `xtask`. The function returns the summary line of the command.
+fn write_model() -> Result<String, String> {
+    let root = repository_root();
+    xtask::generate::write(root)
+}
+
+/// Compares the committed model with a fresh generation.
+///
+/// The repository root is the parent directory of the manifest directory of
+/// `xtask`. The function returns the summary line of the command.
+fn check_model() -> Result<String, String> {
+    let root = repository_root();
+    xtask::generate::check(root)
+}
+
 /// Checks the license header of each owned source file.
 ///
 /// `fix` selects the fix mode, which inserts a missing header. The repository
@@ -115,9 +139,7 @@ fn surface(listing: &str) -> Result<String, String> {
 /// that cannot be read or written, and each header failure are errors with
 /// code 1.
 fn headers(fix: bool) -> Result<String, String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the xtask manifest directory has a parent");
+    let root = repository_root();
     xtask::headers::run(root, fix)
 }
 
@@ -128,9 +150,7 @@ fn headers(fix: bool) -> Result<String, String> {
 /// file until the archive passes the pin check, and it stops at the first
 /// failure with the message of the reader or of the write.
 fn vendor() -> Result<(), String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the xtask manifest directory has a parent");
+    let root = repository_root();
     let archive = pinned_archive(root)?;
     for path in VENDORED {
         let bytes = archive

@@ -11,8 +11,9 @@ A Rust binding of [OSCAL](https://pages.nist.gov/OSCAL/) (Open Security Controls
 the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://github.com/cairn-proofs/oscal-bindings-specs).
 
 > [!IMPORTANT]
-> **Early development.** The public API holds the version constants and the error model. It has no operation to parse,
-> validate or serialize an OSCAL document yet, and the crate is not on crates.io. The API can change without notice.
+> **Early development.** The public API holds the version constants, the error model, and the generated typed
+> model of OSCAL 1.2.3. It has no operation to parse, validate or serialize an OSCAL document yet, and the crate is
+> not on crates.io. The API can change without notice.
 
 ## What works today
 
@@ -24,6 +25,10 @@ The public API, in the module `oscal_bindings::v1`, is:
   contract, so `Error::is` also matches an ancestor category. An `Error` can carry the file path, the name of the limit
   that it hit, the declared and active OSCAL versions (`Version`), and structured `Entry` values with a failing
   location in RFC 9535 form. Only the crate builds an `Error`.
+- **The typed model.** `v1::model` holds the 244 types of the naming manifest and 15 constrained scalar types, with
+  the canonical names of GEN-005 and GEN-006. `cargo xtask gen` writes the model from the manifest and the schema of
+  the pinned archive, and `cargo xtask gen --check` compares the committed files with the output. The types have no
+  parse or serialize operation yet.
 
 Behind the API, the crate has the parts that the parse and validate operations will use. They are crate-private until
 the first public operation uses them:

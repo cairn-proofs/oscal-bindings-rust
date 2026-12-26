@@ -33,6 +33,7 @@ mod read;
 mod tests;
 
 pub(crate) use location::{Location, Step};
+pub(crate) use read::is_json_number;
 #[cfg_attr(
     not(any(test, fuzzing)),
     expect(

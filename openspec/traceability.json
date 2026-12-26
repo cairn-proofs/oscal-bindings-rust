@@ -98,8 +98,8 @@
     "FAC-005": "not-implemented",
     "FAC-006": "not-implemented",
     "FAC-007": "not-implemented",
-    "GEN-005": "not-implemented",
-    "GEN-006": "not-implemented",
+    "GEN-005": "implemented",
+    "GEN-006": "implemented",
     "PRR-001": "not-implemented",
     "PRR-002": "not-implemented",
     "PRR-003": "not-implemented",
@@ -864,5 +864,5 @@
       "round-trip/base64-padded"
     ]
   },
-  "badge": "0.14.0+oscal.1.2.3 | 12% implemented | 100% pass (632 expected failures)"
+  "badge": "0.14.0+oscal.1.2.3 | 13% implemented | 100% pass (632 expected failures)"
 }

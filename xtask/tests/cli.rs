@@ -241,6 +241,29 @@ fn vendor_with_an_archive_of_the_wrong_hash_exits_1_and_writes_nothing() {
     let _ = fs::remove_file(&archive);
 }
 
+/// A wrong argument list for `gen` prints the usage and exits 2.
+#[test]
+fn gen_with_wrong_arguments_prints_usage_and_exits_2() {
+    for args in [vec!["gen", "--all"], vec!["gen", "--check", "extra"]] {
+        let output = xtask().args(&args).output().expect("the xtask binary runs");
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        let error = stderr(&output);
+        assert!(error.contains("cargo xtask gen --check"), "{error}");
+    }
+}
+
+/// `gen --check` reads the committed model and writes nothing.
+#[test]
+fn gen_check_succeeds_for_the_committed_model() {
+    let output = xtask()
+        .args(["gen", "--check"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("gen --check: ok (3 files)"), "{stdout}");
+}
+
 /// `headers` with an unknown flag prints the usage and exits 2 (LHD-009.01).
 #[test]
 fn headers_with_an_unknown_flag_prints_usage_and_exits_2() {

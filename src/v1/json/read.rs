@@ -473,7 +473,7 @@ fn parse_number(text: &str, pos: &mut usize) -> Option<String> {
 }
 
 /// Tests `number` against `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`.
-fn is_json_number(number: &str) -> bool {
+pub(crate) fn is_json_number(number: &str) -> bool {
     let bytes = number.as_bytes();
     if bytes.is_empty() {
         return false;
