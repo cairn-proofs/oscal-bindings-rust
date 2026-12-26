@@ -1,9 +1,97 @@
-[![oscal-bindings-specs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcairn-proofs%2Foscal-bindings-rust%2Fmain%2Fopenspec%2Ftraceability.json&query=%24.badge&label=oscal-bindings-specs)](https://github.com/cairn-proofs/oscal-bindings-rust/blob/main/docs/conformance.md)
+# oscal-bindings (Rust)
 
-# oscal-bindings-rust
+<p align="center">
+  <a href="https://github.com/cairn-proofs/oscal-bindings-rust/blob/main/docs/conformance.md"><img alt="oscal-bindings-specs" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcairn-proofs%2Foscal-bindings-rust%2Fmain%2Fopenspec%2Ftraceability.json&query=%24.badge&label=oscal-bindings-specs"></a>
+  <a href="https://github.com/cairn-proofs/oscal-bindings-rust/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/cairn-proofs/oscal-bindings-rust/ci.yml?branch=main&label=CI"></a>
+  <a href="https://www.rust-lang.org/"><img alt="Rust versions" src="https://img.shields.io/badge/Rust-%3E%3D1.85-blue"></a>
+  <a href="https://github.com/cairn-proofs/oscal-bindings-rust/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
+</p>
 
-A Rust binding of the [OSCAL bindings contract](https://github.com/cairn-proofs/oscal-bindings-specs). It pins spec
-artifact `0.14.0+oscal.1.2.3` (OSCAL 1.2.3). See [docs/conformance.md](docs/conformance.md) for the status of each
-requirement.
+A Rust binding of [OSCAL](https://pages.nist.gov/OSCAL/) (Open Security Controls Assessment Language). It implements
+the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://github.com/cairn-proofs/oscal-bindings-specs).
 
-See [DEVELOPING.md](DEVELOPING.md) for the tools and the spec pin.
+> [!IMPORTANT]
+> **Early development.** The public API holds the version constants and the error model. It has no operation to parse,
+> validate or serialize an OSCAL document yet, and the crate is not on crates.io. The API can change without notice.
+
+## What works today
+
+The public API, in the module `oscal_bindings::v1`, is:
+
+- **Version constants.** `OSCAL_RELEASE` is the OSCAL release of the binding (`"1.2.3"`). `SPEC_VERSION` is the version
+  of the pinned spec artifact.
+- **The error model.** Every failure is one `Error` with a `Category`. The eleven categories form the tree of the
+  contract, so `Error::is` also matches an ancestor category. An `Error` can carry the file path, the name of the limit
+  that it hit, the declared and active OSCAL versions (`Version`), and structured `Entry` values with a failing
+  location in RFC 9535 form. Only the crate builds an `Error`.
+
+Behind the API, the crate has the parts that the parse and validate operations will use. They are crate-private until
+the first public operation uses them:
+
+- a JSON reader that keeps open containers on the heap and does not recurse, with a nesting-depth limit of 128;
+- the canonical JSON form of RFC 8785;
+- a translator from the XML Schema and I-Regexp patterns of OSCAL to the `regex` crate, with a compiled-pattern cache;
+- UUID version 5 with the two namespace constants of the contract;
+- a runner for the conformance corpus of the pinned spec artifact.
+
+The [conformance report](docs/conformance.md) gives the status of each requirement. The badge above states the same
+result in one line. The corpus has 632 cases. No adapter runs them yet, so each one is an expected failure, which the badge states as
+"632 expected failures".
+[`conformance/expected-failures.txt`](conformance/expected-failures.txt) lists each case with its reason.
+
+## Installation
+
+The crate is not published. To try it, depend on the repository:
+
+```toml
+[dependencies]
+oscal-bindings = { git = "https://github.com/cairn-proofs/oscal-bindings-rust" }
+```
+
+The crate needs Rust 1.85 or later, uses edition 2024, forbids `unsafe` code, and has two dependencies: `regex` and
+`ryu-js`.
+
+## Quick start
+
+Read the versions, and test the category of an error:
+
+```rust
+use oscal_bindings::v1::{Category, Error, OSCAL_RELEASE, SPEC_VERSION};
+
+println!("OSCAL {OSCAL_RELEASE}, spec artifact {SPEC_VERSION}");
+
+fn describe(error: &Error) -> String {
+    // A document type mismatch is also a parse error, so test the parent category.
+    if error.is(Category::Parse) {
+        for entry in error.entries() {
+            println!("{} {}", entry.location(), entry.message());
+        }
+    }
+    error.message().to_string()
+}
+```
+
+## OSCAL versions
+
+The module `oscal_bindings::v1` is named for the OSCAL major version. A later OSCAL major version gets a new module.
+The binding follows one OSCAL release, held in `OSCAL_RELEASE`.
+
+## Documentation
+
+- [Conformance report](docs/conformance.md): the status of each requirement of the contract.
+- [Resource limits](docs/limits.md): every limit of the binding.
+- [Regular expressions](docs/regex.md): how the two OSCAL pattern dialects map to the `regex` crate.
+- [DEVELOPING.md](DEVELOPING.md): the tools, the spec pin, the commands, and how to move the pin.
+- [AGENTS.md](AGENTS.md): how this binding relates to the contract store, and where each kind of change goes.
+
+## Project information
+
+- [Source](https://github.com/cairn-proofs/oscal-bindings-rust) · [Issues](https://github.com/cairn-proofs/oscal-bindings-rust/issues)
+- Other languages: [oscal-bindings (Go)](https://github.com/cairn-proofs/oscal-bindings-go),
+  [oscal-bindings (TypeScript)](https://github.com/cairn-proofs/oscal-bindings-typescript) and
+  [oscal-bindings (Python)](https://github.com/cairn-proofs/oscal-bindings-python) follow the same
+  [language-neutral contract](https://github.com/cairn-proofs/oscal-bindings-specs).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).

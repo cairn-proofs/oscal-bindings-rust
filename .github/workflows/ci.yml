@@ -68,5 +68,11 @@ jobs:
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       - run: rustup toolchain install stable --profile minimal
       - run: rustup toolchain install nightly-2025-11-22 --profile minimal
-      - run: cargo +stable install cargo-public-api --locked --version 0.53.0
+      - id: public-api
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-public-api
+          key: cargo-public-api-0.53.0-${{ runner.os }}
+      - if: steps.public-api.outputs.cache-hit != 'true'
+        run: cargo +stable install cargo-public-api --locked --version 0.53.0
       - run: mise run surface
