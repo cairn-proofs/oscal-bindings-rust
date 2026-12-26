@@ -1,0 +1,30 @@
+# Version updates for the crate and its xtask member, for the fuzz crate, and for the pinned actions. Each ecosystem gets
+# one weekly pull request for the minor and patch updates. A major update gets its own pull request.
+# Dependabot security updates are a repository setting and do not need this file.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: cargo
+    directory: /fuzz
+    schedule:
+      interval: weekly
+    groups:
+      fuzz-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  # Each action is pinned by commit with its version in a comment. Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

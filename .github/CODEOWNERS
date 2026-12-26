@@ -1,0 +1,16 @@
+# Changes to these paths can weaken the CI gate, the spec pin, the vendored contract files, or the public surface.
+# They need review by a code owner when the main ruleset requires it.
+/.github/                      @dfkunstler
+/.githooks/                    @dfkunstler
+/.cargo/                       @dfkunstler
+/conformance/                  @dfkunstler
+/data/                         @dfkunstler
+/deny.toml                     @dfkunstler
+/docs/limits.md                @dfkunstler
+/fuzz/                         @dfkunstler
+/mise.toml                     @dfkunstler
+/openspec/traceability.json    @dfkunstler
+/xtask/                        @dfkunstler
+/Cargo.toml                    @dfkunstler
+/Cargo.lock                    @dfkunstler
+/src/v1.rs                     @dfkunstler
