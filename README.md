@@ -10,7 +10,7 @@
 A Rust binding of [OSCAL](https://pages.nist.gov/OSCAL/) (Open Security Controls Assessment Language). It implements
 the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://github.com/cairn-proofs/oscal-bindings-specs).
 
-> [!WARNING]
+> [!IMPORTANT]
 > **Early development.** The public API holds the version constants and the error model. It has no operation to parse,
 > validate or serialize an OSCAL document yet, and the crate is not on crates.io. The API can change without notice.
 
