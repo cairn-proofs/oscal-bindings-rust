@@ -359,3 +359,62 @@ fn scalar_constructor_errors_name_the_definition_and_reason() {
         "{error}"
     );
 }
+
+/// The integer scalar types hold arbitrary-size integer text and do not
+/// narrow it to a machine integer.
+#[test]
+fn integer_scalars_keep_unbounded_integer_text() {
+    let huge = "340282366920938463463374607431768211456";
+    assert_eq!(
+        &*IntegerDatatype::new(huge).expect("the integer is valid"),
+        huge
+    );
+    assert_eq!(
+        &*NonNegativeIntegerDatatype::new(huge).expect("the integer is valid"),
+        huge
+    );
+    assert_eq!(
+        &*PositiveIntegerDatatype::new(huge).expect("the integer is valid"),
+        huge
+    );
+
+    for text in ["1.0", "1e2", "-0", "0.0"] {
+        assert_eq!(
+            &*IntegerDatatype::new(text).expect("the integer is valid"),
+            text
+        );
+    }
+    assert_eq!(
+        &*IntegerDatatype::new("-340282366920938463463374607431768211456")
+            .expect("the integer is valid"),
+        "-340282366920938463463374607431768211456"
+    );
+}
+
+/// Each integer constructor reports the first rule that its text breaks.
+#[test]
+fn integer_scalars_report_the_first_failed_rule() {
+    let error = IntegerDatatype::new("01").expect_err("the JSON number is invalid");
+    assert_eq!(
+        error.message(),
+        "the value is not a valid IntegerDatatype: it is not a JSON number"
+    );
+
+    let error = NonNegativeIntegerDatatype::new("1.5").expect_err("the number is not an integer");
+    assert_eq!(
+        error.message(),
+        "the value is not a valid NonNegativeIntegerDatatype: it is not an integer"
+    );
+
+    let error = PositiveIntegerDatatype::new("0.0").expect_err("the number is less than one");
+    assert_eq!(
+        error.message(),
+        "the value is not a valid PositiveIntegerDatatype: it is less than 1"
+    );
+
+    let error = PositiveIntegerDatatype::new("zero").expect_err("the JSON number is invalid");
+    assert_eq!(
+        error.message(),
+        "the value is not a valid PositiveIntegerDatatype: it is not a JSON number"
+    );
+}

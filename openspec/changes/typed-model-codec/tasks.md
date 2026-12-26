@@ -80,7 +80,7 @@ log file of a long command to `openspec/changes/typed-model-codec/.kiro/workflow
   `grep -rnE 'fn [a-z_]*(prs|ser)_?[0-9]{3}' src/v1/codec` prints nothing, that
   `mise run check-binding` prints `binding check: ok`, and that
   `cargo test -p xtask --test record --locked` passes.
-- [ ] 5.2 Verify that `cargo fmt --all --check`,
+- [x] 5.2 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo deny check`,
   `mise run headers` and `mise run surface` each exit 0. Verify that
   `cargo +1.85 build --workspace --locked` exits 0 and prints no warning, and that

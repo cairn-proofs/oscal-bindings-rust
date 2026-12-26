@@ -528,3 +528,349 @@ fn deepest_catalog_round_trips_on_a_small_stack() {
         .join();
     assert!(result.is_ok(), "the small-stack thread failed: {result:?}");
 }
+/// Every union branch follows its distinguishing property and round-trips.
+#[test]
+fn union_branches_follow_their_distinguishing_property() {
+    fn check<T>(json: &str, branch: &str, selected: impl FnOnce(&T) -> bool)
+    where
+        T: Decode + Encode + PartialEq + core::fmt::Debug,
+    {
+        let tree = read_text(json);
+        let decoded =
+            decode::<T>(&tree).unwrap_or_else(|error| panic!("{branch} decodes: {error}"));
+        assert!(selected(&decoded), "{branch} is selected");
+        let encoded = encode_text(&decoded);
+        let output = read_text(&encoded);
+        assert_eq!(
+            canonical_value(&output),
+            canonical_value(&tree),
+            "{branch} keeps its canonical form"
+        );
+        let decoded_again =
+            decode::<T>(&output).unwrap_or_else(|error| panic!("{branch} decodes again: {error}"));
+        assert_eq!(decoded_again, decoded, "{branch} keeps its branch");
+    }
+
+    check::<AssessmentSubject>(
+        r#"{"include-all":{}}"#,
+        "AssessmentSubject::IncludeAll",
+        |value| matches!(value, AssessmentSubject::IncludeAll(_)),
+    );
+    check::<AssessmentSubject>(
+        r#"{"include-subjects":[{"subject-uuid":"11111111-1111-4111-8111-111111111111","type":"component"}]}"#,
+        "AssessmentSubject::IncludeSubjects",
+        |value| matches!(value, AssessmentSubject::IncludeSubjects(_)),
+    );
+
+    check::<CatalogGroup>(
+        r#"{"title":"T","controls":[{"id":"c","title":"C"}]}"#,
+        "CatalogGroup::Controls",
+        |value| matches!(value, CatalogGroup::Controls(_)),
+    );
+    check::<CatalogGroup>(
+        r#"{"title":"T","groups":[{"title":"G"}]}"#,
+        "CatalogGroup::Groups",
+        |value| matches!(value, CatalogGroup::Groups(_)),
+    );
+
+    check::<ConfidenceScore>(
+        r#"{"category":"high"}"#,
+        "ConfidenceScore::Category",
+        |value| matches!(value, ConfidenceScore::Category(_)),
+    );
+    check::<ConfidenceScore>(
+        r#"{"percentage":0.5}"#,
+        "ConfidenceScore::Percentage",
+        |value| matches!(value, ConfidenceScore::Percentage(_)),
+    );
+
+    check::<ControlObjectiveSelection>(
+        r#"{"include-all":{}}"#,
+        "ControlObjectiveSelection::IncludeAll",
+        |value| matches!(value, ControlObjectiveSelection::IncludeAll(_)),
+    );
+    check::<ControlObjectiveSelection>(
+        r#"{"include-objectives":[{"objective-id":"obj"}]}"#,
+        "ControlObjectiveSelection::IncludeObjectives",
+        |value| matches!(value, ControlObjectiveSelection::IncludeObjectives(_)),
+    );
+
+    check::<ControlSelection>(
+        r#"{"include-all":{}}"#,
+        "ControlSelection::IncludeAll",
+        |value| matches!(value, ControlSelection::IncludeAll(_)),
+    );
+    check::<ControlSelection>(
+        r#"{"include-controls":[{"control-id":"ac-1"}]}"#,
+        "ControlSelection::IncludeControls",
+        |value| matches!(value, ControlSelection::IncludeControls(_)),
+    );
+
+    check::<Import>(r#"{"include-all":{}}"#, "Import::IncludeAll", |value| {
+        matches!(value, Import::IncludeAll(_))
+    });
+    check::<Import>(
+        r#"{"include-controls":[{}]}"#,
+        "Import::IncludeControls",
+        |value| matches!(value, Import::IncludeControls(_)),
+    );
+
+    check::<InsertControls>(
+        r#"{"include-all":{}}"#,
+        "InsertControls::IncludeAll",
+        |value| matches!(value, InsertControls::IncludeAll(_)),
+    );
+    check::<InsertControls>(
+        r#"{"include-controls":[{}]}"#,
+        "InsertControls::IncludeControls",
+        |value| matches!(value, InsertControls::IncludeControls(_)),
+    );
+
+    check::<Merge>(r#"{"as-is":true}"#, "Merge::AsIs", |value| {
+        matches!(value, Merge::AsIs(_))
+    });
+    check::<Merge>(r#"{"custom":{}}"#, "Merge::Custom", |value| {
+        matches!(value, Merge::Custom(_))
+    });
+    check::<Merge>(r#"{"flat":{}}"#, "Merge::Flat", |value| {
+        matches!(value, Merge::Flat(_))
+    });
+
+    check::<MetadataParty>(
+        r#"{"addresses":[{}]}"#,
+        "MetadataParty::Addresses",
+        |value| matches!(value, MetadataParty::Addresses(_)),
+    );
+    check::<MetadataParty>(
+        r#"{"location-uuids":["11111111-1111-4111-8111-111111111111"]}"#,
+        "MetadataParty::LocationUuids",
+        |value| matches!(value, MetadataParty::LocationUuids(_)),
+    );
+
+    check::<ModifySetParameter>(
+        r#"{"param-id":"p","select":{}}"#,
+        "ModifySetParameter::Select",
+        |value| matches!(value, ModifySetParameter::Select(_)),
+    );
+    check::<ModifySetParameter>(
+        r#"{"param-id":"p","values":["v"]}"#,
+        "ModifySetParameter::Values",
+        |value| matches!(value, ModifySetParameter::Values(_)),
+    );
+
+    check::<Parameter>(r#"{"id":"p","select":{}}"#, "Parameter::Select", |value| {
+        matches!(value, Parameter::Select(_))
+    });
+    check::<Parameter>(
+        r#"{"id":"p","values":["v"]}"#,
+        "Parameter::Values",
+        |value| matches!(value, Parameter::Values(_)),
+    );
+
+    check::<ProfileGroup>(
+        r#"{"title":"T","groups":[{"title":"G"}]}"#,
+        "ProfileGroup::Groups",
+        |value| matches!(value, ProfileGroup::Groups(_)),
+    );
+    check::<ProfileGroup>(
+        r#"{"title":"T","insert-controls":[{"include-all":{}}]}"#,
+        "ProfileGroup::InsertControls",
+        |value| matches!(value, ProfileGroup::InsertControls(_)),
+    );
+
+    check::<TaskTiming>(
+        r#"{"at-frequency":{"period":1,"unit":"days"}}"#,
+        "TaskTiming::AtFrequency",
+        |value| matches!(value, TaskTiming::AtFrequency(_)),
+    );
+    check::<TaskTiming>(
+        r#"{"within-date-range":{"start":"2024-01-02T03:04:05Z","end":"2024-01-03T03:04:05Z"}}"#,
+        "TaskTiming::WithinDateRange",
+        |value| matches!(value, TaskTiming::WithinDateRange(_)),
+    );
+    check::<TaskTiming>(
+        r#"{"on-date":{"date":"2024-01-02T03:04:05Z"}}"#,
+        "TaskTiming::OnDate",
+        |value| matches!(value, TaskTiming::OnDate(_)),
+    );
+}
+
+/// The valid corpus exercises all eight branches of the document union.
+#[test]
+fn valid_corpus_exercises_each_document_union_branch() {
+    let mut seen = std::collections::BTreeSet::new();
+    for (path, bytes) in corpus_files("valid") {
+        let (_, document_type, document) = checked_document(&path, &bytes);
+        assert_document_variant(&document, document_type.body_field(), &path);
+        seen.insert(document_type.body_field());
+    }
+    let expected = std::collections::BTreeSet::from([
+        "assessment-plan",
+        "assessment-results",
+        "catalog",
+        "component-definition",
+        "mapping-collection",
+        "plan-of-action-and-milestones",
+        "profile",
+        "system-security-plan",
+    ]);
+    assert_eq!(seen, expected);
+}
+
+/// Each generated scalar decoder preserves its checked text.
+#[test]
+fn all_scalar_decoders_preserve_their_text() {
+    macro_rules! string_scalar {
+        ($type:ty, $text:literal) => {{
+            let expected = format!("\"{}\"", $text);
+            let decoded = decode::<$type>(&read_text(&expected))
+                .unwrap_or_else(|error| panic!("{} decodes: {error}", stringify!($type)));
+            assert_eq!(encode_text(&decoded), expected, "{}", stringify!($type));
+        }};
+    }
+    macro_rules! number_scalar {
+        ($type:ty, $text:literal) => {{
+            let decoded = decode::<$type>(&read_text($text))
+                .unwrap_or_else(|error| panic!("{} decodes: {error}", stringify!($type)));
+            assert_eq!(encode_text(&decoded), $text, "{}", stringify!($type));
+        }};
+    }
+
+    string_scalar!(Base64Datatype, "QQ==");
+    string_scalar!(DateDatatype, "2024-01-02");
+    string_scalar!(DateTimeWithTimezoneDatatype, "2024-01-02T03:04:05Z");
+    string_scalar!(EmailAddressDatatype, "a@example.org");
+    string_scalar!(MarkupLineDatatype, "line");
+    string_scalar!(MarkupMultilineDatatype, "line");
+    string_scalar!(StringDatatype, "text");
+    string_scalar!(TokenDatatype, "token");
+    string_scalar!(UriDatatype, "https://example.org");
+    string_scalar!(UriReferenceDatatype, "../a");
+    string_scalar!(UuidDatatype, "11111111-1111-4111-8111-111111111111");
+
+    number_scalar!(DecimalDatatype, "0.50");
+    number_scalar!(IntegerDatatype, "-1");
+    number_scalar!(NonNegativeIntegerDatatype, "0");
+    number_scalar!(PositiveIntegerDatatype, "1");
+}
+
+/// The boolean and scalar helpers reject a value of the wrong JSON kind.
+#[test]
+fn bool_and_scalar_decoders_reject_wrong_json_kinds() {
+    let value = decode::<bool>(&Value::Bool(true)).expect("true decodes");
+    assert_eq!(encode_text(&value), "true");
+    let value = decode::<bool>(&Value::Bool(false)).expect("false decodes");
+    assert_eq!(encode_text(&value), "false");
+
+    check_decode_error::<bool>(
+        &Value::Number("1".to_string()),
+        "the value is not a boolean",
+        "$",
+    );
+    check_decode_error::<IntegerDatatype>(
+        &Value::String("1".to_string()),
+        "the value is not a number",
+        "$",
+    );
+    check_decode_error::<StringDatatype>(
+        &Value::Number("1".to_string()),
+        "the value is not a string",
+        "$",
+    );
+}
+
+/// Array failures identify the member and the index of the failing item.
+#[test]
+fn array_decode_errors_keep_member_and_item_locations() {
+    check_decode_error::<ParameterWithValues>(
+        &read_text(r#"{"values":["ok",1]}"#),
+        "the value is not a string",
+        "$['values'][1]",
+    );
+    check_decode_error::<ParameterWithValues>(
+        &Value::Object(vec![
+            ("values".to_string(), Value::Array(Vec::new())),
+            ("values".to_string(), Value::Array(Vec::new())),
+        ]),
+        "the member appears twice",
+        "$['values']",
+    );
+}
+
+/// Empty model arrays are omitted, but the explicit `Many` form stays an
+/// array even when it has no item.
+#[test]
+fn empty_arrays_are_omitted_and_an_empty_many_stays_an_array() {
+    let parameter = ParameterWithValues::new();
+    assert_eq!(encode_text(&parameter), "{}");
+
+    let mut parameter = ParameterWithValues::new();
+    parameter
+        .values
+        .push(StringDatatype::new("a").expect("the string is valid"));
+    assert_eq!(encode_text(&parameter), r#"{"values":["a"]}"#);
+
+    let parameter = decode::<ParameterWithValues>(&read_text(r#"{"values":[]}"#))
+        .expect("an empty array decodes");
+    assert!(parameter.values.is_empty());
+    assert_eq!(encode_text(&parameter), "{}");
+
+    let many = MappingCollectionMappings::Many(Vec::new());
+    assert_eq!(encode_text(&many), "[]");
+    let decoded =
+        decode::<MappingCollectionMappings>(&read_text("[]")).expect("an empty many form decodes");
+    assert!(matches!(decoded, MappingCollectionMappings::Many(values) if values.is_empty()));
+}
+
+/// A struct with no fields encodes as an empty object and rejects any member.
+#[test]
+fn empty_struct_codecs_reject_members() {
+    let include_all =
+        decode::<IncludeAll>(&Value::Object(Vec::new())).expect("the empty object decodes");
+    assert_eq!(encode_text(&include_all), "{}");
+    check_decode_error::<IncludeAll>(
+        &read_text(r#"{"extra":1}"#),
+        "the member is not in the model",
+        "$['extra']",
+    );
+
+    let flat = decode::<MergeFlat>(&Value::Object(Vec::new())).expect("the empty object decodes");
+    assert_eq!(encode_text(&flat), "{}");
+}
+
+/// An unlisted open-enum value still goes through its checked base scalar.
+#[test]
+fn open_enum_rejects_an_invalid_unlisted_base() {
+    check_decode_error::<HashAlgorithm>(
+        &Value::String(" MD5".to_string()),
+        "the value is not a valid StringDatatype",
+        "$",
+    );
+}
+
+/// The single-or-many decoder reports an invalid item and an invalid single
+/// value as internal parse errors.
+#[test]
+fn single_or_many_reports_decode_errors() {
+    check_decode_error::<MappingCollectionMappings>(
+        &Value::String("not an object".to_string()),
+        "the value is not an object",
+        "$",
+    );
+    check_decode_error::<MappingCollectionMappings>(
+        &read_text("[1]"),
+        "the value is not an object",
+        "$[0]",
+    );
+}
+
+/// A union and the document union reject a non-object root.
+#[test]
+fn union_and_document_decoders_reject_non_objects() {
+    check_decode_error::<Parameter>(&Value::Array(Vec::new()), "the value is not an object", "$");
+    check_decode_error::<OscalDocument>(
+        &Value::String("not an object".to_string()),
+        "the value is not an object",
+        "$",
+    );
+}
