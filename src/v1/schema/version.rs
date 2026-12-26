@@ -133,6 +133,7 @@ mod tests {
             ("10.0.0", "10"),
             ("0.9.0", "0"),
             ("01.0", "1"),
+            ("000", "0"),
             ("1234567890123456789012345", "1234567890123456789012345"),
         ] {
             assert_eq!(major(value), Some(expected), "{value}");
@@ -160,6 +161,10 @@ mod tests {
 
         for text in [
             "[]",
+            r#"{"unknown":{}}"#,
+            r#"{"catalog":1}"#,
+            r#"{"catalog":{}}"#,
+            r#"{"catalog":{"metadata":{}}}"#,
             r#"{"catalog":{},"profile":{}}"#,
             r#"{"catalog":{"metadata":"1.2.3"}}"#,
             r#"{"catalog":{"metadata":{"oscal-version":1}}}"#,

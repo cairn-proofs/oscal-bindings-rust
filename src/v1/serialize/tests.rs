@@ -132,6 +132,29 @@ fn typed_serialize(bytes: &[u8]) -> String {
     }
 }
 
+/// Serializes the bytes of the wrapper returned by the typed parser of the
+/// document type.
+fn typed_serialize_bytes(bytes: &[u8]) -> Vec<u8> {
+    macro_rules! bytes_of {
+        ($parse:path) => {
+            serialize_bytes(&$parse(bytes).expect("the typed parser accepts its type"))
+        };
+    }
+
+    match parse(bytes).expect("the document parses") {
+        OscalDocument::AssessmentPlan(_) => bytes_of!(parse_assessment_plan),
+        OscalDocument::AssessmentResults(_) => bytes_of!(parse_assessment_results),
+        OscalDocument::Catalog(_) => bytes_of!(parse_catalog),
+        OscalDocument::ComponentDefinition(_) => bytes_of!(parse_component_definition),
+        OscalDocument::MappingCollection(_) => bytes_of!(parse_mapping_collection),
+        OscalDocument::PlanOfActionAndMilestones(_) => {
+            bytes_of!(parse_plan_of_action_and_milestones)
+        }
+        OscalDocument::Profile(_) => bytes_of!(parse_profile),
+        OscalDocument::SystemSecurityPlan(_) => bytes_of!(parse_system_security_plan),
+    }
+}
+
 /// Each valid corpus document round-trips through the canonical form.
 ///
 /// spec: SER-004.01
@@ -219,4 +242,20 @@ fn datetimes_keep_their_offset_and_digits() {
         canonical(serialize(&document).as_bytes()),
         canonical(text.as_bytes())
     );
+}
+
+/// The byte path of each typed wrapper agrees with its text path and with the
+/// byte path of the generic document.
+///
+/// spec: SER-001.02
+#[test]
+fn typed_byte_serialization_paths_agree() {
+    for (path, bytes) in valid_json_files() {
+        let document = parse(&bytes).unwrap_or_else(|error| panic!("{path}: {error}"));
+        assert_eq!(
+            typed_serialize_bytes(&bytes),
+            serialize_bytes(&document),
+            "{path}"
+        );
+    }
 }

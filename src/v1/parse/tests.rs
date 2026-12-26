@@ -792,3 +792,92 @@ fn parses_50_mib_without_size_limit() {
         .expect("the remarks are present");
     assert_eq!(parsed.len(), 52_428_800);
 }
+
+/// A parse failure of `parse_file` names the file.
+#[test]
+fn parse_file_parse_errors_carry_the_path() {
+    let directory = temp_dir("file-errors");
+
+    let invalid_json = directory.join("invalid.json");
+    fs::write(&invalid_json, b"{").expect("the test file is written");
+    let error = parse_file(&invalid_json).expect_err("the file is not JSON");
+    assert_eq!(error.category(), Category::Parse);
+    assert_eq!(error.path(), Some(invalid_json.as_path()));
+    assert!(error.entries().is_empty());
+    assert!(error.version().is_none());
+
+    let invalid_utf8 = directory.join("invalid-utf8.json");
+    fs::write(&invalid_utf8, [0xff]).expect("the test file is written");
+    let error = parse_file(&invalid_utf8).expect_err("the file is not UTF-8");
+    assert_eq!(error.category(), Category::Parse);
+    assert_eq!(error.path(), Some(invalid_utf8.as_path()));
+    assert!(error.message().starts_with("input is not valid UTF-8"));
+
+    let version = directory.join("version.json");
+    let text = catalog_with_metadata(&metadata_with("2.0.0", LAST_MODIFIED, ""), "");
+    fs::write(&version, text.as_bytes()).expect("the test file is written");
+    let error = parse_file(&version).expect_err("the major version is another one");
+    assert_eq!(error.category(), Category::Parse);
+    assert_eq!(error.path(), Some(version.as_path()));
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(error.entries()[0].departure(), Some("D-014"));
+    assert_eq!(
+        error.version().map(|version| version.declared()),
+        Some("2.0.0")
+    );
+    assert_eq!(
+        error.version().map(|version| version.active()),
+        Some("1.2.3")
+    );
+
+    fs::remove_dir_all(&directory).expect("the test directory is removed");
+}
+
+/// A typed parser returns the parse error of an invalid document before it
+/// compares the document type.
+#[test]
+fn typed_parsers_report_parse_errors_before_the_type() {
+    let error =
+        parse_catalog(corpus_file("invalid/not-json.json")).expect_err("the input is not JSON");
+    assert_eq!(error.category(), Category::Parse);
+    assert!(!error.is(Category::DocumentTypeMismatch));
+    assert!(error.version().is_none());
+
+    let text = catalog_with_metadata(&metadata_with("2.0.0", LAST_MODIFIED, ""), "");
+    let error = parse_profile(text).expect_err("the declared major version is another one");
+    assert_eq!(error.category(), Category::Parse);
+    assert!(!error.is(Category::DocumentTypeMismatch));
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(error.entries()[0].departure(), Some("D-014"));
+    assert_eq!(
+        error.version().map(|version| version.declared()),
+        Some("2.0.0")
+    );
+}
+
+/// A type mismatch names the actual root key of each document type.
+///
+/// spec: PRS-003.02
+#[test]
+fn typed_mismatch_names_each_document_type() {
+    for (key, file) in [
+        ("assessment-plan", "assessment-plan.json"),
+        ("assessment-results", "assessment-results.json"),
+        ("component-definition", "component-definition.json"),
+        ("mapping-collection", "mapping-collection.json"),
+        (
+            "plan-of-action-and-milestones",
+            "plan-of-action-and-milestones.json",
+        ),
+        ("system-security-plan", "system-security-plan.json"),
+    ] {
+        let error = parse_catalog(corpus_file(format!("valid/{file}")))
+            .expect_err("the document is not a catalog");
+        assert_eq!(error.category(), Category::DocumentTypeMismatch, "{key}");
+        assert_eq!(
+            error.message(),
+            format!("the document is not a catalog: it is a {key}"),
+            "{key}"
+        );
+    }
+}
