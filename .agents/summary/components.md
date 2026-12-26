@@ -53,9 +53,12 @@ stateDiagram-v2
 | `xtask/src/requirements/tests.rs` | The unit tests and the archive-backed tests of the derivation. |
 | `xtask/src/surface.rs` | The reader of the `cargo public-api` listing, the coverage rules of CRL-001 to CRL-004, and the surface check. |
 | `xtask/src/surface/tests.rs` | The unit tests of the surface check. |
-| `xtask/src/main.rs` | `cargo xtask vendor`, `cargo xtask requirements`, and `cargo xtask surface`. Exit code 2 for usage errors, 1 for failures. |
+| `xtask/src/headers.rs` | The license header text, the path classes, `render`, `check`, `fix`, `classify`, and `run`. |
+| `xtask/src/headers/tests.rs` | The unit tests and the seeded SplitMix64 property tests of the header module. |
+| `xtask/src/main.rs` | `cargo xtask vendor`, `cargo xtask requirements`, `cargo xtask surface`, and `cargo xtask headers [--fix]`. Exit code 2 for usage errors, 1 for failures. |
 | `xtask/tests/cli.rs` | Runs the binary and checks usage text, exit codes and error messages. |
 | `xtask/tests/record.rs` | Runs the binding checker of the pinned archive over the working tree. |
+| `xtask/tests/headers.rs` | Builds temporary Git repositories, and checks the header check, the fix mode, and a copy of the repository. |
 
 The root package uses `xtask` as a dev-dependency, so the library tests and `cargo xtask vendor` share one archive
 reader.

@@ -13,6 +13,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
+mise run headers
 mise run check-binding
 mise run surface
 ```
@@ -95,7 +96,7 @@ graph LR
     Trigger --> Lint
     Trigger --> Surface
     Test["test: ubuntu + macos, stable + msrv"] --> T1["mise run archive"] --> T2["build --locked"] --> T3["test --locked"] --> T4["mise run check-binding"]
-    Lint["lint: ubuntu"] --> L1["fmt, clippy -D warnings, cargo deny"] --> L2["package contents include the three data files"]
+    Lint["lint: ubuntu"] --> L1["fmt, clippy -D warnings, cargo deny"] --> L2["mise run headers"] --> L3["package contents include the three data files"]
     Surface["surface: ubuntu"] --> S1["install nightly-2025-11-22 and cargo-public-api 0.53.0"] --> S2["mise run surface"]
 ```
 
