@@ -25,7 +25,7 @@ log file of a long command to `openspec/changes/facade-and-assess-period/.kiro/w
   helpers of decision 9 and tests 1 to 15, and add `#[cfg(test)] mod tests;` to
   `src/v1/facade.rs`. Run `cargo test -p oscal-bindings --lib --locked
   v1::facade` with its output in `facade-tests.log`. When a test fails, fix the cause in
-  `src/v1/facade.rs` and run the tests again. Verify that the last run passes with 15 tests.
+  `src/v1/facade.rs` and run the tests again. Verify that the last run passes with 21 tests.
 - [x] 2.3 Make the documentation changes of decision 10, items 3 to 5, for the facade files, and
   add `DocumentFacade::parse` and `DocumentFacade::parse_file` to the operations of `max-depth` in
   `docs/limits.md`. Verify that each path in the layout block of `DEVELOPING.md` exists in the
@@ -82,7 +82,7 @@ log file of a long command to `openspec/changes/facade-and-assess-period/.kiro/w
   `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
   `cargo deny check`, `mise run headers` and `mise run surface` each exit 0. Verify that
   `cargo +1.85 build --workspace --locked` exits 0 and prints no warning, and that
-  `cargo +1.85 test -p oscal-bindings --lib --locked v1::facade` passes with 15 tests. Verify that
+  `cargo +1.85 test -p oscal-bindings --lib --locked v1::facade` passes with 21 tests. Verify that
   `RUSTFLAGS='--cfg fuzzing' cargo build -p oscal-bindings --locked --target-dir target/fuzzing-check`
   exits 0 and prints no warning. Verify that
   `openspec validate facade-and-assess-period --strict` exits 0.
