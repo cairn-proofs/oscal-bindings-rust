@@ -70,13 +70,13 @@ has `OSCAL_SPECS_ARCHIVE` and `node`. Decision numbers refer to `design.md` of t
   `cargo xtask requirements`, and verify that `git diff --quiet openspec/traceability.json` exits 0
   (decision 10). Verify that `mise run check-binding` exits 0 and that
   `openspec validate 34-check-and-insert-license --strict` reports the change as valid.
-- [ ] 5.2 Commit the work of this change. Stage each changed and new file by path, and leave each
+- [x] 5.2 Commit the work of this change. Stage each changed and new file by path, and leave each
   path below `.kiro/` unstaged. Do not use `--no-verify`. Push the current branch to `origin`, and
   open a pull request against `main` with `gh pr create`, with the title of issue 34 and a body that
   starts with `Closes #34.` When the branch already has an open pull request, use it. Verify that
   `GH_PAGER=cat gh pr view --json number,state,headRefName < /dev/null` shows the state `OPEN` and
   the current branch.
-- [ ] 5.3 Wait for the CI run of the pull request with `gh pr checks --watch`. Verify that each
+- [x] 5.3 Wait for the CI run of the pull request with `gh pr checks --watch`. Verify that each
   check passes, and that the log of the job `lint` holds `license headers: ok (43 owned files)`
   (`gh run view <run id> --log` piped into `grep 'license headers: ok'`). When a check of this
   change fails, fix the cause, commit, push, and wait again.
