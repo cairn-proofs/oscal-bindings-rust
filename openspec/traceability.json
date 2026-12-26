@@ -43,6 +43,87 @@
       "requirements": [
         "ERR-010"
       ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse",
+      "requirements": [
+        "PRS-001"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_file",
+      "requirements": [
+        "PRS-002",
+        "ERR-012"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_assessment_plan",
+      "requirements": [
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_assessment_results",
+      "requirements": [
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_catalog",
+      "requirements": [
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_component_definition",
+      "requirements": [
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_mapping_collection",
+      "requirements": [
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_plan_of_action_and_milestones",
+      "requirements": [
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_profile",
+      "requirements": [
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_system_security_plan",
+      "requirements": [
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::Document",
+      "requirements": [
+        "SER-004"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::serialize",
+      "requirements": [
+        "SER-001",
+        "SER-004"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::serialize_bytes",
+      "requirements": [
+        "SER-001",
+        "SER-004"
+      ]
     }
   ],
   "requirements": {
@@ -89,7 +170,7 @@
     "ERR-009": "implemented",
     "ERR-010": "implemented",
     "ERR-011": "not-implemented",
-    "ERR-012": "not-implemented",
+    "ERR-012": "implemented",
     "ERR-013": "not-implemented",
     "ERR-017": "implemented",
     "FAC-001": "not-implemented",
@@ -146,36 +227,36 @@
     "PRR-049": "not-implemented",
     "PRR-051": "not-implemented",
     "PRR-052": "not-implemented",
-    "PRS-001": "not-implemented",
-    "PRS-002": "not-implemented",
-    "PRS-003": "not-implemented",
-    "PRS-004": "not-implemented",
-    "PRS-006": "not-implemented",
-    "PRS-007": "not-implemented",
-    "PRS-008": "not-implemented",
-    "PRS-009": "not-implemented",
-    "PRS-010": "not-implemented",
-    "PRS-012": "not-implemented",
-    "PRS-013": "not-implemented",
-    "PRS-014": "not-implemented",
+    "PRS-001": "implemented",
+    "PRS-002": "implemented",
+    "PRS-003": "implemented",
+    "PRS-004": "implemented",
+    "PRS-006": "implemented",
+    "PRS-007": "implemented",
+    "PRS-008": "implemented",
+    "PRS-009": "implemented",
+    "PRS-010": "implemented",
+    "PRS-012": "implemented",
+    "PRS-013": "implemented",
+    "PRS-014": "implemented",
     "PRS-015": "not-implemented",
-    "PRS-016": "not-implemented",
-    "PRS-017": "not-implemented",
-    "PRS-018": "not-implemented",
-    "PRS-019": "not-implemented",
-    "PRS-020": "not-implemented",
-    "PRS-021": "not-implemented",
-    "PRS-022": "not-implemented",
-    "PRS-023": "not-implemented",
-    "PRS-025": "not-implemented",
-    "PRS-026": "not-implemented",
-    "PRS-027": "not-implemented",
-    "PRS-028": "not-implemented",
+    "PRS-016": "implemented",
+    "PRS-017": "implemented",
+    "PRS-018": "implemented",
+    "PRS-019": "implemented",
+    "PRS-020": "implemented",
+    "PRS-021": "implemented",
+    "PRS-022": "implemented",
+    "PRS-023": "implemented",
+    "PRS-025": "implemented",
+    "PRS-026": "implemented",
+    "PRS-027": "implemented",
+    "PRS-028": "implemented",
     "PRS-029": "not-implemented",
-    "PRS-030": "not-implemented",
+    "PRS-030": "implemented",
     "PRS-031": "not-implemented",
-    "PRS-032": "not-implemented",
-    "PRS-033": "not-implemented",
+    "PRS-032": "implemented",
+    "PRS-033": "implemented",
     "REF-001": "not-implemented",
     "REF-002": "not-implemented",
     "REF-003": "not-implemented",
@@ -192,9 +273,9 @@
     "REF-014": "not-implemented",
     "REF-015": "not-implemented",
     "REF-016": "not-implemented",
-    "SER-001": "not-implemented",
-    "SER-004": "not-implemented",
-    "SER-005": "not-implemented",
+    "SER-001": "implemented",
+    "SER-004": "implemented",
+    "SER-005": "implemented",
     "SRF-001": "implemented",
     "SRF-002": "implemented",
     "SRF-003": "implemented",
@@ -230,88 +311,9 @@
     "cases": 632,
     "failed": [],
     "expected": [
-      "round-trip/catalog",
-      "round-trip/profile",
-      "round-trip/component-definition",
-      "round-trip/system-security-plan",
-      "round-trip/assessment-plan",
-      "round-trip/assessment-results",
-      "round-trip/plan-of-action-and-milestones",
-      "round-trip/mapping-collection",
-      "round-trip/minimal-catalog",
-      "round-trip/catalog-bytes",
-      "round-trip/catalog-path",
-      "round-trip/group-without-distinguishing-property",
-      "round-trip/catalog-unused-structures",
-      "round-trip/profile-unused-structures",
-      "round-trip/datetime-forms",
-      "round-trip/seven-fraction-digits",
-      "round-trip/surrogate-pair",
-      "round-trip/leap-day-date-time",
-      "round-trip/xsd-white-space",
-      "round-trip/leap-day-date",
-      "round-trip/leap-day-date-1904",
-      "round-trip/uri-forms",
-      "round-trip/email-forms",
-      "round-trip/open-enum-off-list",
-      "round-trip/oscal-version-later-minor",
-      "round-trip/oscal-version-milestone",
-      "round-trip/oscal-version-no-major",
-      "round-trip/system-security-plan-fragment-links",
-      "parse/not-json",
-      "parse/invalid-utf8",
-      "parse/duplicate-key",
-      "parse/duplicate-key-escaped",
-      "parse/lone-high-surrogate",
-      "parse/lone-low-surrogate",
-      "parse/unknown-root",
-      "parse/unknown-field-top",
-      "parse/oscal-version-major-2",
-      "parse/oscal-version-major-0",
-      "parse/oscal-version-major-10",
-      "parse/oscal-version-major-2-rc",
-      "parse/oscal-version-earlier-unknown-field",
-      "parse/oscal-version-missing",
-      "parse/unknown-field-nested",
-      "parse/name-keyed-field",
-      "parse/missing-required-field",
-      "parse/two-failures",
-      "parse/many-failures",
-      "parse/invalid-uuid",
-      "parse/datetime-without-timezone",
-      "parse/uri-reference-space",
-      "parse/uri-reference-invalid-escape",
-      "parse/uri-reference-open-bracket",
-      "parse/uri-reference-trailing-space",
-      "parse/uri-reference-control-character",
-      "parse/uri-space",
-      "parse/uri-no-path-after-scheme",
-      "parse/uri-reference-non-ascii",
-      "parse/uri-reference-backslash",
-      "parse/uri-reference-trailing-line-feed",
-      "parse/email-control-character",
-      "parse/email-delete-character",
-      "parse/string-interior-carriage-return",
-      "parse/email-interior-carriage-return",
-      "parse/uri-interior-carriage-return",
-      "parse/uri-interior-line-separator",
-      "parse/datetime-lowercase-zone",
-      "parse/datetime-two-digit-year",
-      "parse/datetime-leap-day-1997",
-      "parse/departures-three-faults",
-      "parse/date-two-digit-year",
-      "parse/date-leap-day-1997",
-      "parse/date-leap-day-1900",
-      "parse/datetime-leap-day-2100",
-      "parse/uri-reference-and-constraint-failure",
-      "parse/closed-enum-out-of-set",
-      "parse/schema-and-constraint-failure",
       "parse/nested-control-part-name",
       "parse/nested-control-part-name-three-levels",
       "parse/allowed-value-case",
-      "parse-typed/wrong-document-type",
-      "parse-file/missing-file",
-      "parse-file/directory",
       "assessment-period/catalog",
       "assessment-period/mixed-offsets",
       "assessment-period/equal-instant",
@@ -847,22 +849,8 @@
       "yaml-parse-report-file/missing-file",
       "yaml-parse-report-typed/constraint-failures",
       "yaml-parse-report-typed/wrong-document-type",
-      "round-trip/offset-minus-0230",
-      "round-trip/offset-plus-1345-date",
-      "round-trip/offset-minus-1400",
-      "parse/offset-plus-1430",
-      "round-trip/leap-day-offset",
-      "parse/party-without-uuid",
-      "parse/party-without-type",
-      "parse/parameter-without-id",
-      "parse/import-without-href",
-      "parse/set-parameter-without-param-id",
-      "parse/assessment-subject-without-type",
-      "element/parameter-without-id",
-      "parse/base64-without-padding",
-      "parse/base64-pad-bits",
-      "round-trip/base64-padded"
+      "element/parameter-without-id"
     ]
   },
-  "badge": "0.14.0+oscal.1.2.3 | 13% implemented | 100% pass (632 expected failures)"
+  "badge": "0.14.0+oscal.1.2.3 | 33% implemented | 100% pass (539 expected failures)"
 }

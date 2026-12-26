@@ -1,0 +1,293 @@
+// Copyright 2026 Always August, LLC
+// SPDX-License-Identifier: Apache-2.0
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//! Shared readers of corpus case inputs and expected values.
+//!
+//! The adapters use this module for the case object, the archive input, the
+//! temporary input files, the category tree, and the typed parsers. An error
+//! names the case and the member that has an unexpected shape.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use xtask::Archive;
+
+use super::Case;
+use crate::v1::json::Value;
+use crate::v1::parse::{
+    parse_assessment_plan, parse_assessment_results, parse_catalog, parse_component_definition,
+    parse_mapping_collection, parse_plan_of_action_and_milestones, parse_profile,
+    parse_system_security_plan,
+};
+use crate::v1::{Category, Error, OSCAL_RELEASE, serialize_bytes};
+
+/// The category names of the corpus and their error categories.
+///
+/// `limit-exceeded` is not a category of the corpus list, so it has no entry.
+pub(crate) const CATEGORIES: [(&str, Category); 10] = [
+    ("parse-error", Category::Parse),
+    ("document-type-mismatch", Category::DocumentTypeMismatch),
+    ("not-found", Category::NotFound),
+    ("access-error", Category::Access),
+    ("unknown-element-type", Category::UnknownElementType),
+    ("read-error", Category::Read),
+    ("builder-error", Category::Builder),
+    ("reference-error", Category::Reference),
+    ("integrity-error", Category::Integrity),
+    ("resolution-error", Category::Resolution),
+];
+
+/// Returns the value of `name` in the case object, or `None` when the member
+/// is absent.
+pub(crate) fn value<'a>(case: &Case<'a>, name: &str) -> Option<&'a Value> {
+    match case.value {
+        Value::Object(members) => members
+            .iter()
+            .find(|(member, _)| member == name)
+            .map(|(_, value)| value),
+        _ => None,
+    }
+}
+
+/// Returns the string member `name` of the case.
+///
+/// A missing or non-string member is an error that names the member.
+pub(crate) fn string<'a>(case: &Case<'a>, name: &str) -> Result<&'a str, String> {
+    match value(case, name) {
+        Some(Value::String(text)) => Ok(text),
+        _ => Err(format!("{}: {name} is not a string", case.id)),
+    }
+}
+
+/// Returns the string array member `name` of the case.
+///
+/// A missing member, a non-array member, or a non-string item is an error that
+/// names the member.
+pub(crate) fn strings<'a>(case: &Case<'a>, name: &str) -> Result<Vec<&'a str>, String> {
+    let Some(Value::Array(items)) = value(case, name) else {
+        return Err(format!("{}: {name} is not an array of strings", case.id));
+    };
+    items
+        .iter()
+        .map(|item| match item {
+            Value::String(text) => Ok(text.as_str()),
+            _ => Err(format!("{}: {name} is not an array of strings", case.id)),
+        })
+        .collect()
+}
+
+/// Returns the non-negative integer member `name` of the case.
+///
+/// A missing member, a non-number member, or a value that is not a
+/// non-negative integer is an error that names the member.
+pub(crate) fn integer(case: &Case<'_>, name: &str) -> Result<usize, String> {
+    match value(case, name) {
+        Some(Value::Number(text)) => text
+            .parse::<usize>()
+            .map_err(|_| format!("{}: {name} is not a non-negative integer", case.id)),
+        _ => Err(format!("{}: {name} is not a non-negative integer", case.id)),
+    }
+}
+
+/// Returns the `(location, departure)` pairs of the array member `name`.
+///
+/// An absent member gives an empty vector. A malformed member is an error
+/// that names the member.
+pub(crate) fn departures<'a>(
+    case: &Case<'a>,
+    name: &str,
+) -> Result<Vec<(&'a str, &'a str)>, String> {
+    let Some(value) = value(case, name) else {
+        return Ok(Vec::new());
+    };
+    let Value::Array(items) = value else {
+        return Err(format!("{}: {name} is not an array", case.id));
+    };
+    items
+        .iter()
+        .map(|item| {
+            let Value::Object(members) = item else {
+                return Err(format!("{}: {name} has a non-object item", case.id));
+            };
+            let member = |member_name: &str| -> Result<&'a str, String> {
+                match members
+                    .iter()
+                    .find(|(member, _)| member == member_name)
+                    .map(|(_, value)| value)
+                {
+                    Some(Value::String(text)) => Ok(text),
+                    _ => Err(format!(
+                        "{}: {name} has an item without a string {member_name}",
+                        case.id
+                    )),
+                }
+            };
+            Ok((member("location")?, member("departure")?))
+        })
+        .collect()
+}
+
+/// Returns the expected version property of the case.
+///
+/// `null` gives `None`. An object gives its `declared` and `release` strings.
+/// A missing or malformed member is an error that names the member.
+pub(crate) fn version_property<'a>(
+    case: &Case<'a>,
+    name: &str,
+) -> Result<Option<(&'a str, &'a str)>, String> {
+    match value(case, name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(members)) => {
+            let member = |member_name: &str| -> Result<&'a str, String> {
+                match members
+                    .iter()
+                    .find(|(member, _)| member == member_name)
+                    .map(|(_, value)| value)
+                {
+                    Some(Value::String(text)) => Ok(text),
+                    _ => Err(format!("{}: {name} has no string {member_name}", case.id)),
+                }
+            };
+            Ok(Some((member("declared")?, member("release")?)))
+        }
+        Some(_) => Err(format!("{}: {name} is neither null nor an object", case.id)),
+    }
+}
+
+/// Returns the bytes of the input file of the case in the archive.
+pub(crate) fn bytes<'a>(case: &Case<'a>, archive: &'a Archive) -> Result<&'a [u8], String> {
+    let input = string(case, "input")?;
+    let path = format!("corpus/{OSCAL_RELEASE}/{input}");
+    archive
+        .file(&path)
+        .ok_or_else(|| format!("{}: the archive has no {path}", case.id))
+}
+
+/// Returns the input file of the case as UTF-8 text.
+pub(crate) fn text<'a>(case: &Case<'a>, archive: &'a Archive) -> Result<&'a str, String> {
+    std::str::from_utf8(bytes(case, archive)?)
+        .map_err(|_| format!("{}: the input is not UTF-8 text", case.id))
+}
+
+/// Returns the temporary path of the case input, and creates its content.
+///
+/// `dir` is the inputs directory of the caller. When the archive has a file at
+/// the input path, the function writes it below `dir`. When the archive has
+/// files below the input path, the function creates a directory. Otherwise it
+/// creates nothing, so a case for a missing path gets a path that does not
+/// exist.
+pub(crate) fn path(case: &Case<'_>, archive: &Archive, dir: &Path) -> Result<PathBuf, String> {
+    let input = string(case, "input")?;
+    let archive_path = format!("corpus/{OSCAL_RELEASE}/{input}");
+    let target = dir.join(input);
+
+    if let Some(bytes) = archive.file(&archive_path) {
+        let parent = target
+            .parent()
+            .ok_or_else(|| format!("{}: the input path has no parent", case.id))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("{}: {}: {error}", case.id, parent.display()))?;
+        fs::write(&target, bytes)
+            .map_err(|error| format!("{}: {}: {error}", case.id, target.display()))?;
+    } else {
+        let prefix = format!("{archive_path}/");
+        if archive
+            .files()
+            .any(|(path, _)| path.starts_with(prefix.as_str()))
+        {
+            fs::create_dir_all(&target)
+                .map_err(|error| format!("{}: {}: {error}", case.id, target.display()))?;
+        }
+    }
+    Ok(target)
+}
+
+/// Returns the temporary inputs directory of this process.
+///
+/// The directory name holds the process id, so two corpus runs in different
+/// processes do not share files. `run_corpus` removes it after the run.
+pub(crate) fn inputs_dir() -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "oscal-bindings-corpus-inputs-{}",
+        std::process::id()
+    ))
+}
+
+/// Maps a corpus category name to its error category.
+pub(crate) fn category(name: &str) -> Option<Category> {
+    CATEGORIES
+        .iter()
+        .find_map(|(candidate, category)| (*candidate == name).then_some(*category))
+}
+
+/// Returns the expected error category of the case.
+pub(crate) fn expected_category(case: &Case<'_>) -> Result<Category, String> {
+    let name = string(case, "expected-category")?;
+    category(name).ok_or_else(|| format!("{}: unknown category {name}", case.id))
+}
+
+/// Checks the category of `error` against `expected`.
+///
+/// The category must be equal to `expected`. Then `error.is(category)` must be
+/// true for the expected category, for `Parse` when the expected category is
+/// `DocumentTypeMismatch`, and false for each other corpus category.
+pub(crate) fn check_category(error: &Error, expected: Category) -> Result<(), String> {
+    if error.category() != expected {
+        return Err(format!(
+            "the category is {:?}, expected {expected:?}",
+            error.category()
+        ));
+    }
+    for (name, candidate) in CATEGORIES {
+        let wanted = candidate == expected
+            || (candidate == Category::Parse && expected == Category::DocumentTypeMismatch);
+        let actual = error.is(candidate);
+        if actual != wanted {
+            return Err(format!(
+                "the category membership of {name} is {actual}, expected {wanted}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Runs the typed parser of `key` on `text` and serializes its result.
+///
+/// An unknown key is an adapter error. A parse failure stays in the inner
+/// result, so the caller can inspect its category.
+pub(crate) fn typed(key: &str, text: &str) -> Result<Result<Vec<u8>, Error>, String> {
+    let result = match key {
+        "assessment-plan" => parse_assessment_plan(text).map(|document| serialize_bytes(&document)),
+        "assessment-results" => {
+            parse_assessment_results(text).map(|document| serialize_bytes(&document))
+        }
+        "catalog" => parse_catalog(text).map(|document| serialize_bytes(&document)),
+        "component-definition" => {
+            parse_component_definition(text).map(|document| serialize_bytes(&document))
+        }
+        "mapping-collection" => {
+            parse_mapping_collection(text).map(|document| serialize_bytes(&document))
+        }
+        "plan-of-action-and-milestones" => {
+            parse_plan_of_action_and_milestones(text).map(|document| serialize_bytes(&document))
+        }
+        "profile" => parse_profile(text).map(|document| serialize_bytes(&document)),
+        "system-security-plan" => {
+            parse_system_security_plan(text).map(|document| serialize_bytes(&document))
+        }
+        _ => return Err(format!("unknown document type {key}")),
+    };
+    Ok(result)
+}

@@ -204,14 +204,7 @@ impl Error {
 }
 
 // The constructors are `pub(crate)` because no contract requirement defines a
-// caller that builds an error (SRF-001). No operation builds one yet, so a
-// non-test build would warn `dead_code` for each of them. The `expect` also
-// warns when a later operation makes a constructor live and the attribute is
-// no longer needed.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the operations of later issues build errors")
-)]
+// caller that builds an error (SRF-001).
 impl Error {
     /// Builds an error with no path, no property and no entry.
     pub(crate) fn new(category: Category, message: impl Into<String>) -> Error {
@@ -267,6 +260,10 @@ impl Error {
     ///
     /// An incomplete list identifies the limit that stopped it, so this is
     /// the one constructor that sets `entries_incomplete` to true.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the error model tests cover the entry limit")
+    )]
     pub(crate) fn with_incomplete_entries(
         mut self,
         entries: Vec<Entry>,
@@ -295,8 +292,8 @@ impl std::error::Error for Error {}
 ///
 /// `declared` is the version that the input declares, and `active` is the
 /// OSCAL release that this binding was generated from. A producer builds the
-/// property with [`Version::new`], which sets the active release to
-/// [`crate::v1::OSCAL_RELEASE`].
+/// property with the crate-private constructor, which sets the active release
+/// to [`crate::v1::OSCAL_RELEASE`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Version {
@@ -318,10 +315,6 @@ impl Version {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the operations of later issues build errors")
-)]
 impl Version {
     /// Builds the version property from the declared version of the input.
     ///
@@ -380,16 +373,11 @@ impl Entry {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the operations of later issues build errors")
-)]
 impl Entry {
     /// Builds an entry from its Normalized Path location and message.
     ///
-    /// The location has no check here: the producer of the entry is the
-    /// parser of a later issue, which knows the location and owns its RFC
-    /// 9535 Normalized Path form.
+    /// The location has no check here: the producer of the entry knows the
+    /// location and owns its RFC 9535 Normalized Path form.
     pub(crate) fn new(location: impl Into<String>, message: impl Into<String>) -> Entry {
         Entry {
             location: location.into(),
@@ -400,6 +388,10 @@ impl Entry {
     }
 
     /// Sets the manifest `id` of a constraint failure.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the error model tests cover the constraint id")
+    )]
     pub(crate) fn with_id(mut self, id: impl Into<String>) -> Entry {
         self.id = Some(id.into());
         self

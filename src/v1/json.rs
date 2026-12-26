@@ -26,6 +26,13 @@
 //! reader keeps its own stack on the heap, so the limit protects the later
 //! phases and not the reader itself.
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the JSON tests and the corpus tests compare canonical forms"
+    )
+)]
 pub(crate) mod canonical;
 mod location;
 mod read;
@@ -78,6 +85,10 @@ impl Value {
     /// The root has the location `$`. The function is recursive, and the depth
     /// limit of [`read`] bounds its depth. A name of a location borrows from
     /// the tree, so the walk makes no copy of a name.
+    #[cfg_attr(
+        not(any(test, fuzzing)),
+        expect(dead_code, reason = "the JSON tests and the fuzz reader walk the tree")
+    )]
     pub(crate) fn visit(&self, f: &mut dyn FnMut(&Location<'_>, &Value)) {
         fn walk<'a>(
             value: &'a Value,

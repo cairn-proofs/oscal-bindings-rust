@@ -34,6 +34,30 @@ const CURRENT_ENTRIES: [&str; 6] = [
     "oscal_bindings::v1::Version",
 ];
 
+/// The operation entries of the record after the public parse and serialize
+/// operations of this change.
+const PUBLIC_OPERATIONS: [&str; 19] = [
+    "oscal_bindings::v1::OSCAL_RELEASE",
+    "oscal_bindings::v1::SPEC_VERSION",
+    "oscal_bindings::v1::Category",
+    "oscal_bindings::v1::Entry",
+    "oscal_bindings::v1::Error",
+    "oscal_bindings::v1::Version",
+    "oscal_bindings::v1::parse",
+    "oscal_bindings::v1::parse_file",
+    "oscal_bindings::v1::parse_assessment_plan",
+    "oscal_bindings::v1::parse_assessment_results",
+    "oscal_bindings::v1::parse_catalog",
+    "oscal_bindings::v1::parse_component_definition",
+    "oscal_bindings::v1::parse_mapping_collection",
+    "oscal_bindings::v1::parse_plan_of_action_and_milestones",
+    "oscal_bindings::v1::parse_profile",
+    "oscal_bindings::v1::parse_system_security_plan",
+    "oscal_bindings::v1::Document",
+    "oscal_bindings::v1::serialize",
+    "oscal_bindings::v1::serialize_bytes",
+];
+
 /// Builds a record with the given operation names.
 fn record(names: &[&str]) -> String {
     let entries: Vec<String> = names
@@ -191,7 +215,7 @@ pub struct oscal_bindings::v1::Error
     assert_eq!(report.items, 1);
 }
 
-/// The six operation entries of the record cover their public items, members
+/// The operation entries of the record cover their public items, members
 /// and trait implementations.
 /// spec: SRF-001
 #[test]
@@ -207,12 +231,25 @@ pub struct oscal_bindings::v1::Entry
 pub struct oscal_bindings::v1::Error
 pub struct oscal_bindings::v1::Version
 pub fn oscal_bindings::v1::Error::category(&self) -> oscal_bindings::v1::Category
+pub fn oscal_bindings::v1::parse
+pub fn oscal_bindings::v1::parse_file
+pub fn oscal_bindings::v1::parse_assessment_plan
+pub fn oscal_bindings::v1::parse_assessment_results
+pub fn oscal_bindings::v1::parse_catalog
+pub fn oscal_bindings::v1::parse_component_definition
+pub fn oscal_bindings::v1::parse_mapping_collection
+pub fn oscal_bindings::v1::parse_plan_of_action_and_milestones
+pub fn oscal_bindings::v1::parse_profile
+pub fn oscal_bindings::v1::parse_system_security_plan
+pub trait oscal_bindings::v1::Document
+pub fn oscal_bindings::v1::serialize
+pub fn oscal_bindings::v1::serialize_bytes
 impl oscal_bindings::v1::Error
 impl core::fmt::Display for oscal_bindings::v1::Error
 impl core::error::Error for oscal_bindings::v1::Error
 ";
     let report = check(listing, &record_text()).expect("the record covers the current items");
-    assert_eq!(report.entries, 6);
+    assert_eq!(report.entries, PUBLIC_OPERATIONS.len());
 }
 
 /// The reader of `operations` accepts a record with an operation name and

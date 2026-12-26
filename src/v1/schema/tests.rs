@@ -1033,3 +1033,44 @@ fn type_error_lists_declared_types() {
         "the value is not of type string or null"
     );
 }
+
+/// The fault of a declared version with another major number carries D-014,
+/// and a revision version is not the declared version.
+#[test]
+fn version_fault_has_its_departure() {
+    let text = format!(
+        r#"{{"catalog":{{"uuid":"{UUID}","metadata":{{"title":"T","last-modified":"2026-01-01T00:00:00Z","version":"1","oscal-version":"2.0.0"}}}}}}"#
+    );
+    let error = check(&parse(&text)).expect_err("the major number differs");
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(
+        entry_at(&error, 0).location(),
+        "$['catalog']['metadata']['oscal-version']"
+    );
+    assert_eq!(entry_at(&error, 0).departure(), Some("D-014"));
+
+    let text = format!(
+        r#"{{"catalog":{{"uuid":"{UUID}","metadata":{{"title":"T","last-modified":"2026-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3","revisions":[{{"version":"1","oscal-version":"2.0.0"}}]}}}}}}"#
+    );
+    assert!(
+        check(&parse(&text)).is_ok(),
+        "the revision is not the declaration"
+    );
+}
+
+/// A declared version that the schema rejects gives one fault and no
+/// departure.
+#[test]
+fn version_fault_is_one_fault_of_its_value() {
+    let tree = catalog_with_metadata(
+        r#"{"title":"T","last-modified":"2026-01-01T00:00:00Z","version":"1","oscal-version":"2.0 "}"#,
+        "",
+    );
+    let error = check(&tree).expect_err("the schema rejects the trailing blank");
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(
+        entry_at(&error, 0).location(),
+        "$['catalog']['metadata']['oscal-version']"
+    );
+    assert_eq!(entry_at(&error, 0).departure(), None);
+}

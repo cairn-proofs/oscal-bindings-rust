@@ -22,8 +22,10 @@
 
 use std::panic::{self, AssertUnwindSafe};
 use std::process::{Command, Output};
+use std::sync::{Mutex, MutexGuard};
 
 use super::*;
+use crate::v1::{Category, Error};
 
 /// Reads one JSON value from a literal text.
 fn parse_value(text: &str) -> Value {
@@ -74,6 +76,122 @@ fn temp_dir(name: &str) -> PathBuf {
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     path
+}
+
+/// The lock of the process-wide corpus inputs directory.
+///
+/// `run_corpus` and the adapter tests use `input::inputs_dir`, which is one
+/// directory per process. The lock keeps a test that writes an input away
+/// from a test that removes the directory.
+static INPUTS_LOCK: Mutex<()> = Mutex::new(());
+
+/// Locks the shared corpus inputs directory.
+fn lock_inputs() -> MutexGuard<'static, ()> {
+    INPUTS_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Runs the corpus while the caller holds no other corpus inputs.
+fn run_corpus_serial() {
+    let _guard = lock_inputs();
+    run_corpus();
+}
+
+/// Runs `f` with a case built from `text`.
+fn with_case<T>(text: &str, f: impl FnOnce(&Case<'_>) -> T) -> T {
+    let value = parse_value(text);
+    let case = Case::new(&value).expect("the test case is valid");
+    f(&case)
+}
+
+/// Runs the adapter of `operation` on a case built from `text`.
+fn run_adapter(operation: &str, text: &str, archive: &Archive) -> Result<(), String> {
+    let (_, adapter) = ADAPTERS
+        .iter()
+        .find(|(name, _)| *name == operation)
+        .unwrap_or_else(|| panic!("the adapter of {operation} is present"));
+    with_case(text, |case| (adapter.run)(case, archive))
+}
+
+/// Each corpus category name maps to its category, and an unknown name maps
+/// to none.
+#[test]
+fn category_names_map_to_categories() {
+    for (name, category) in input::CATEGORIES {
+        assert_eq!(input::category(name), Some(category), "{name}");
+    }
+    assert_eq!(input::category("limit-exceeded"), None);
+    assert_eq!(input::category("x"), None);
+}
+
+/// The input reader writes files and directories, and leaves a missing path
+/// absent.
+#[test]
+fn inputs_become_files_and_directories() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let directory = temp_dir("inputs-test");
+
+    let value = parse_value(
+        r#"{"id":"round-trip/catalog","operation":"round-trip","input":"documents/valid/catalog.json"}"#,
+    );
+    let case = Case::new(&value).expect("the case is valid");
+    let path = input::path(&case, &archive, &directory).expect("the input path is made");
+    assert_eq!(path, directory.join("documents/valid/catalog.json"));
+    assert_eq!(
+        fs::read(&path).expect("the input file is read"),
+        archive
+            .file("corpus/1.2.3/documents/valid/catalog.json")
+            .expect("the archive holds the catalog")
+    );
+
+    let value = parse_value(
+        r#"{"id":"parse-file/directory","operation":"parse-file","input":"documents/valid"}"#,
+    );
+    let case = Case::new(&value).expect("the case is valid");
+    let path = input::path(&case, &archive, &directory).expect("the input path is made");
+    assert_eq!(path, directory.join("documents/valid"));
+    assert!(path.is_dir());
+
+    let value = parse_value(
+        r#"{"id":"parse-file/missing-file","operation":"parse-file","input":"documents/does-not-exist.json"}"#,
+    );
+    let case = Case::new(&value).expect("the case is valid");
+    let path = input::path(&case, &archive, &directory).expect("the missing input is made");
+    assert_eq!(path, directory.join("documents/does-not-exist.json"));
+    assert!(!path.exists());
+
+    let _ = fs::remove_dir_all(&directory);
+}
+
+/// The adapters follow the operation order, and the parse adapter leaves the
+/// constraint cases to their own operation.
+#[test]
+fn adapters_follow_the_operation_order() {
+    let names = ADAPTERS.iter().map(|(name, _)| *name).collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        vec!["round-trip", "parse", "parse-typed", "parse-file"]
+    );
+    let (_, parse) = ADAPTERS
+        .iter()
+        .find(|(name, _)| *name == "parse")
+        .expect("the parse adapter is present");
+    assert!(!parse.expected.contains(&"expected-constraints"));
+}
+
+/// The category check follows the category tree.
+#[test]
+fn check_category_follows_the_tree() {
+    let mismatch = Error::new(Category::DocumentTypeMismatch, "mismatch");
+    assert!(input::check_category(&mismatch, Category::DocumentTypeMismatch).is_ok());
+
+    let parse = Error::new(Category::Parse, "parse");
+    assert!(input::check_category(&parse, Category::Parse).is_ok());
+    assert!(input::check_category(&parse, Category::DocumentTypeMismatch).is_err());
+
+    let not_found = Error::new(Category::NotFound, "not found");
+    assert!(input::check_category(&not_found, Category::Parse).is_err());
 }
 
 /// Runs the ignored child entry point with `OSCAL_CORPUS_CASES=filter`.
@@ -342,7 +460,7 @@ fn reconcile_applies_each_rule() {
 /// spec: VER-007, SRF-018.01, SRF-019
 #[test]
 fn corpus_matches_the_record() {
-    run_corpus();
+    run_corpus_serial();
 }
 
 #[test]
@@ -683,7 +801,7 @@ fn corpus_filtered_run_skips_the_record() {
     let stdout = stdout(&output);
     assert!(
         stdout.contains(
-            "corpus: 2 cases, 0 passed, 0 failed, 2 expected failures, 2 not run (filter parse-file/)"
+            "corpus: 2 cases, 2 passed, 0 failed, 0 expected failures, 0 not run (filter parse-file/)"
         ),
         "{stdout}"
     );
@@ -713,5 +831,380 @@ fn corpus_filter_without_a_match_fails() {
 #[test]
 #[ignore = "run as a child process by the filter tests"]
 fn corpus_filter_child() {
-    run_corpus();
+    run_corpus_serial();
+}
+
+/// The case-member readers reject missing and wrongly shaped members.
+#[test]
+fn input_readers_reject_malformed_members() {
+    with_case(r#"{"id":"x/y","operation":"parse"}"#, |case| {
+        assert_eq!(
+            input::string(case, "input").unwrap_err(),
+            "x/y: input is not a string"
+        );
+        assert_eq!(
+            input::strings(case, "expected-locations").unwrap_err(),
+            "x/y: expected-locations is not an array of strings"
+        );
+        assert_eq!(
+            input::integer(case, "expected-min-failures").unwrap_err(),
+            "x/y: expected-min-failures is not a non-negative integer"
+        );
+        assert!(
+            input::departures(case, "expected-departures")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            input::version_property(case, "expected-version-property").unwrap(),
+            None
+        );
+        assert_eq!(
+            input::expected_category(case).unwrap_err(),
+            "x/y: expected-category is not a string"
+        );
+    });
+
+    with_case(
+        r#"{"id":"x/y","operation":"parse","input":1,"expected-locations":["a",1],"expected-min-failures":-1,"expected-departures":{},"expected-version-property":1}"#,
+        |case| {
+            assert_eq!(
+                input::string(case, "input").unwrap_err(),
+                "x/y: input is not a string"
+            );
+            assert_eq!(
+                input::strings(case, "expected-locations").unwrap_err(),
+                "x/y: expected-locations is not an array of strings"
+            );
+            assert_eq!(
+                input::integer(case, "expected-min-failures").unwrap_err(),
+                "x/y: expected-min-failures is not a non-negative integer"
+            );
+            assert_eq!(
+                input::departures(case, "expected-departures").unwrap_err(),
+                "x/y: expected-departures is not an array"
+            );
+            assert_eq!(
+                input::version_property(case, "expected-version-property").unwrap_err(),
+                "x/y: expected-version-property is neither null nor an object"
+            );
+        },
+    );
+
+    for (text, wanted) in [
+        (
+            r#"{"id":"x/y","operation":"parse","expected-departures":[1]}"#,
+            "x/y: expected-departures has a non-object item",
+        ),
+        (
+            r#"{"id":"x/y","operation":"parse","expected-departures":[{}]}"#,
+            "x/y: expected-departures has an item without a string location",
+        ),
+        (
+            r#"{"id":"x/y","operation":"parse","expected-departures":[{"location":"x"}]}"#,
+            "x/y: expected-departures has an item without a string departure",
+        ),
+    ] {
+        with_case(text, |case| {
+            assert_eq!(
+                input::departures(case, "expected-departures").unwrap_err(),
+                wanted
+            );
+        });
+    }
+
+    with_case(
+        r#"{"id":"x/y","operation":"parse","expected-version-property":{"declared":"1"}}"#,
+        |case| {
+            assert_eq!(
+                input::version_property(case, "expected-version-property").unwrap_err(),
+                "x/y: expected-version-property has no string release"
+            );
+        },
+    );
+
+    with_case(
+        r#"{"id":"x/y","operation":"parse","expected-category":"limit-exceeded"}"#,
+        |case| {
+            assert_eq!(
+                input::expected_category(case).unwrap_err(),
+                "x/y: unknown category limit-exceeded"
+            );
+        },
+    );
+
+    with_case(
+        r#"{"id":"x/y","operation":"parse","input":"in","expected-locations":["a","b"],"expected-min-failures":2,"expected-departures":[{"location":"a","departure":"D-001"}],"expected-version-property":{"declared":"1.2.2","release":"1.2.3"},"expected-category":"parse-error"}"#,
+        |case| {
+            assert_eq!(input::string(case, "input").unwrap(), "in");
+            assert_eq!(
+                input::strings(case, "expected-locations").unwrap(),
+                vec!["a", "b"]
+            );
+            assert_eq!(input::integer(case, "expected-min-failures").unwrap(), 2);
+            assert_eq!(
+                input::departures(case, "expected-departures").unwrap(),
+                vec![("a", "D-001")]
+            );
+            assert_eq!(
+                input::version_property(case, "expected-version-property").unwrap(),
+                Some(("1.2.2", "1.2.3"))
+            );
+            assert_eq!(input::expected_category(case).unwrap(), Category::Parse);
+        },
+    );
+}
+
+/// The input readers report a missing archive file, a non-UTF-8 input and an
+/// unknown typed document key.
+#[test]
+fn input_readers_report_missing_and_non_text_inputs() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    with_case(
+        r#"{"id":"x/y","operation":"parse","input":"documents/does-not-exist.json"}"#,
+        |case| {
+            assert_eq!(
+                input::bytes(case, &archive).unwrap_err(),
+                "x/y: the archive has no corpus/1.2.3/documents/does-not-exist.json"
+            );
+        },
+    );
+
+    with_case(
+        r#"{"id":"x/y","operation":"parse","input":"documents/invalid/invalid-utf8.json"}"#,
+        |case| {
+            assert_eq!(
+                input::text(case, &archive).unwrap_err(),
+                "x/y: the input is not UTF-8 text"
+            );
+        },
+    );
+
+    with_case(
+        r#"{"id":"x/y","operation":"parse","input":"documents/valid/catalog.json"}"#,
+        |case| {
+            assert!(!input::bytes(case, &archive).unwrap().is_empty());
+            assert!(input::text(case, &archive).unwrap().contains("\"catalog\""));
+        },
+    );
+
+    assert_eq!(
+        input::typed("unknown", "{}").unwrap_err(),
+        "unknown document type unknown"
+    );
+    assert!(
+        input::typed("catalog", "{}")
+            .expect("the key is known")
+            .is_err()
+    );
+}
+
+/// The parse adapter reports the first difference of a case.
+#[test]
+fn parse_adapter_reports_mismatches() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/success","operation":"parse","input":"documents/valid/catalog.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the parse succeeds"), "{error}");
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/min","operation":"parse","input":"documents/invalid/two-failures.json","expected-category":"parse-error","expected-min-failures":3}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("2 entries are fewer than 3"), "{error}");
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/max","operation":"parse","input":"documents/invalid/two-failures.json","expected-category":"parse-error","expected-max-failures":1}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("2 entries are more than 1"), "{error}");
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/locations","operation":"parse","input":"documents/invalid/two-failures.json","expected-category":"parse-error","expected-locations":["$['catalog']"]}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("locations") && error.contains("differ from"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/departures","operation":"parse","input":"documents/invalid/datetime-two-digit-year.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("departures") && error.contains("D-012"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/version","operation":"parse","input":"documents/invalid/oscal-version-earlier-unknown-field.json","expected-category":"parse-error","expected-version-property":null}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("version property") && error.contains("differs from"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/category","operation":"parse","input":"documents/invalid/two-failures.json","expected-category":"limit-exceeded"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("unknown category limit-exceeded"), "{error}");
+}
+
+/// The round-trip adapter reports the first failure of a case.
+#[test]
+fn round_trip_adapter_reports_failures() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let error = run_adapter(
+        "round-trip",
+        r#"{"id":"round-trip/invalid","operation":"round-trip","input":"documents/invalid/not-json.json","document-type":"catalog","expected":"expected/catalog.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the validity check rejects the input"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "round-trip",
+        r#"{"id":"round-trip/form","operation":"round-trip","input":"documents/valid/catalog.json","input-form":"text","document-type":"catalog","expected":"expected/catalog.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("does not support input-form text"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "round-trip",
+        r#"{"id":"round-trip/typed","operation":"round-trip","input":"documents/valid/catalog.json","document-type":"profile","expected":"expected/catalog.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the typed parse fails"), "{error}");
+
+    let error = run_adapter(
+        "round-trip",
+        r#"{"id":"round-trip/missing-expected","operation":"round-trip","input":"documents/valid/catalog.json","document-type":"catalog"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("expected is not a string"), "{error}");
+
+    let error = run_adapter(
+        "round-trip",
+        r#"{"id":"round-trip/no-file","operation":"round-trip","input":"documents/valid/catalog.json","document-type":"catalog","expected":"expected/does-not-exist.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the archive has no corpus/1.2.3/expected/does-not-exist.json"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "round-trip",
+        r#"{"id":"round-trip/different","operation":"round-trip","input":"documents/valid/catalog.json","document-type":"catalog","expected":"documents/valid/profile.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the serialized document differs from documents/valid/profile.json"),
+        "{error}"
+    );
+}
+
+/// The typed parse adapter reports the first failure of a case.
+#[test]
+fn parse_typed_adapter_reports_failures() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let error = run_adapter(
+        "parse-typed",
+        r#"{"id":"parse-typed/accepts","operation":"parse-typed","input":"documents/valid/catalog.json","document-type":"catalog","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the typed parser accepts the document"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "parse-typed",
+        r#"{"id":"parse-typed/key","operation":"parse-typed","input":"documents/valid/catalog.json","document-type":"x","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("unknown document type x"), "{error}");
+
+    let error = run_adapter(
+        "parse-typed",
+        r#"{"id":"parse-typed/utf8","operation":"parse-typed","input":"documents/invalid/invalid-utf8.json","document-type":"catalog","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the input is not UTF-8 text"), "{error}");
+
+    let error = run_adapter(
+        "parse-typed",
+        r#"{"id":"parse-typed/category","operation":"parse-typed","input":"documents/valid/profile.json","document-type":"catalog","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the category is DocumentTypeMismatch, expected Parse"),
+        "{error}"
+    );
+}
+
+/// The file parse adapter reports the first failure of a case.
+#[test]
+fn parse_file_adapter_reports_failures() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let error = run_adapter(
+        "parse-file",
+        r#"{"id":"parse-file/success","operation":"parse-file","input":"documents/valid/catalog.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the file parse succeeds"), "{error}");
+
+    let error = run_adapter(
+        "parse-file",
+        r#"{"id":"parse-file/category","operation":"parse-file","input":"documents/does-not-exist.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the category is NotFound, expected Parse"),
+        "{error}"
+    );
+
+    let _ = fs::remove_dir_all(input::inputs_dir());
 }

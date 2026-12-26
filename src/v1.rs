@@ -20,7 +20,9 @@
 //! `openspec/traceability.json`, not in code. The types [`Category`],
 //! [`Entry`], [`Error`] and [`Version`] hold the error model of the first
 //! OSCAL major version. The public module [`model`] holds the typed model of
-//! the naming manifest.
+//! the naming manifest. The functions [`parse`], [`parse_file`] and the eight
+//! typed parsers read OSCAL JSON, and [`serialize`] and [`serialize_bytes`]
+//! write it.
 
 mod error;
 
@@ -32,30 +34,20 @@ pub use error::{Category, Entry, Error, Version};
 /// The typed model of the naming manifest.
 pub mod model;
 
-#[cfg_attr(
-    not(any(test, fuzzing)),
-    expect(dead_code, reason = "the parse operations of later issues read JSON")
-)]
-#[cfg_attr(fuzzing, allow(dead_code))]
+mod parse;
+mod serialize;
+
+pub use parse::{
+    parse, parse_assessment_plan, parse_assessment_results, parse_catalog,
+    parse_component_definition, parse_file, parse_mapping_collection,
+    parse_plan_of_action_and_milestones, parse_profile, parse_system_security_plan,
+};
+pub use serialize::{Document, serialize, serialize_bytes};
+
 pub(crate) mod json;
 
-#[cfg_attr(
-    not(any(test, fuzzing)),
-    expect(
-        dead_code,
-        reason = "the schema check, element validation and the builders of later issues check datatypes"
-    )
-)]
-#[cfg_attr(fuzzing, allow(dead_code))]
 pub(crate) mod datatype;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the schema check and the constraint manifest of later issues match patterns"
-    )
-)]
 pub(crate) mod pattern;
 
 #[cfg_attr(
@@ -67,22 +59,8 @@ pub(crate) mod pattern;
 )]
 pub(crate) mod query;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the parse operations of later issues check the tree against the schema"
-    )
-)]
 pub(crate) mod schema;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the parse and serialize operations of #13 decode and encode the model"
-    )
-)]
 pub(crate) mod codec;
 
 #[cfg_attr(
