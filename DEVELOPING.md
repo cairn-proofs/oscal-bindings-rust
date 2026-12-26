@@ -16,6 +16,8 @@ Cargo.lock            committed
 .cargo/config.toml    alias: cargo xtask = cargo run --package xtask --
 src/lib.rs            #![forbid(unsafe_code)], pub mod v1
 src/v1.rs             OSCAL_RELEASE, SPEC_VERSION, public operations and error model
+src/v1/facade.rs      DocumentFacade, DocumentBody and AssessmentPeriod
+src/v1/facade/tests.rs  the scenario and synthetic-document tests of the facade
 src/v1/parse.rs       parse, parse_file and the eight typed parsers
 src/v1/parse/tests.rs  the scenario-vector tests, the corpus tests and the 50 MiB test of parsing
 src/v1/serialize.rs   the Document trait and the text and byte serialization operations
@@ -59,6 +61,8 @@ src/v1/corpus/round_trip.rs  the adapter of the round-trip operation
 src/v1/corpus/parse.rs  the adapter of the parse operation
 src/v1/corpus/parse_typed.rs  the adapter of the parse-typed operation
 src/v1/corpus/parse_file.rs  the adapter of the parse-file operation
+src/v1/corpus/assessment_period.rs  the adapter of the assessment-period operation
+src/v1/corpus/facade.rs  the adapter of the facade operation
 src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run
 src/v1/uuid.rs        UUID version 5 and the two namespace constants
 src/v1/uuid/sha1.rs   SHA-1 for UUID version 5 and its unit tests

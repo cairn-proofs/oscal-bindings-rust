@@ -212,7 +212,7 @@ pub(crate) fn write_escaped(output: &mut String, text: &str) {
 /// values are not checked, and an offset is not converted to UTC. A text that
 /// does not have the form returns `None` and stays unchanged. A zero offset
 /// becomes `Z`, and trailing zeros of the fraction are removed.
-fn normalize_datetime(text: &str) -> Option<String> {
+pub(crate) fn normalize_datetime(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     if bytes.len() < 19 {
         return None;

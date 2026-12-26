@@ -38,6 +38,8 @@ use super::OSCAL_RELEASE;
 use super::json::canonical::canonical_form;
 use super::json::{Value, read};
 
+mod assessment_period;
+mod facade;
 pub(crate) mod input;
 mod parse;
 mod parse_file;
@@ -195,14 +197,16 @@ pub(crate) struct Adapter {
 /// The adapter of each operation that this binding supports, in the order of
 /// [`OPERATIONS`].
 ///
-/// The adapters run the round-trip, parse, typed parse, and file parse cases.
-/// An operation issue adds one module below `src/v1/corpus/` and one entry
-/// here.
+/// The adapters run the round-trip, parse, typed parse, file parse,
+/// assessment-period, and facade cases. An operation issue adds one module
+/// below `src/v1/corpus/` and one entry here.
 pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[
     ("round-trip", round_trip::ADAPTER),
     ("parse", parse::ADAPTER),
     ("parse-typed", parse_typed::ADAPTER),
     ("parse-file", parse_file::ADAPTER),
+    ("assessment-period", assessment_period::ADAPTER),
+    ("facade", facade::ADAPTER),
 ];
 
 /// The result of the selection and the run of one case.

@@ -14,24 +14,6 @@
 parse/nested-control-part-name not run: the adapter of parse does not support expected-constraints
 parse/nested-control-part-name-three-levels not run: the adapter of parse does not support expected-constraints
 parse/allowed-value-case not run: the adapter of parse does not support expected-constraints
-assessment-period/catalog not run: no adapter for assessment-period
-assessment-period/mixed-offsets not run: no adapter for assessment-period
-assessment-period/equal-instant not run: no adapter for assessment-period
-assessment-period/seventh-fraction-digit not run: no adapter for assessment-period
-assessment-period/open-result not run: no adapter for assessment-period
-assessment-period/open-last-result not run: no adapter for assessment-period
-assessment-period/timing-kinds not run: no adapter for assessment-period
-assessment-period/at-frequency-only not run: no adapter for assessment-period
-assessment-period/on-date not run: no adapter for assessment-period
-facade/catalog not run: no adapter for facade
-facade/profile not run: no adapter for facade
-facade/component-definition not run: no adapter for facade
-facade/system-security-plan not run: no adapter for facade
-facade/assessment-plan not run: no adapter for facade
-facade/assessment-results not run: no adapter for facade
-facade/plan-of-action-and-milestones not run: no adapter for facade
-facade/mapping-collection not run: no adapter for facade
-facade/missing-file not run: no adapter for facade
 element/observation-valid not run: no adapter for validate-element
 element/observation-missing-collected not run: no adapter for validate-element
 element/property-valid not run: no adapter for validate-element

@@ -277,7 +277,7 @@ fn type_mismatch(
 }
 
 /// Returns the OSCAL root key of `document`.
-fn root_key(document: &OscalDocument) -> &'static str {
+pub(crate) fn root_key(document: &OscalDocument) -> &'static str {
     match document {
         OscalDocument::AssessmentPlan(_) => "assessment-plan",
         OscalDocument::AssessmentResults(_) => "assessment-results",

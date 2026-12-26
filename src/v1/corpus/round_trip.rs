@@ -24,8 +24,6 @@ use xtask::Archive;
 
 use super::input;
 use super::{Adapter, Case};
-use crate::v1::json::canonical::canonical_form;
-use crate::v1::json::read;
 use crate::v1::parse::{parse, parse_file, valid};
 use crate::v1::{OSCAL_RELEASE, serialize_bytes};
 
@@ -60,17 +58,17 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
     }
     .map_err(|error| format!("{}: the parse fails: {error}", case.id))?;
 
-    let generic = canonical(&serialize_bytes(&document))?;
+    let generic = input::canonical(&serialize_bytes(&document))?;
     let typed = input::typed(input::string(case, "document-type")?, text)?
         .map_err(|error| format!("{}: the typed parse fails: {error}", case.id))?;
-    let typed = canonical(&typed)?;
+    let typed = input::canonical(&typed)?;
 
     let expected_name = input::string(case, "expected")?;
     let expected_path = format!("corpus/{OSCAL_RELEASE}/{expected_name}");
     let expected_bytes = archive
         .file(&expected_path)
         .ok_or_else(|| format!("{}: the archive has no {expected_path}", case.id))?;
-    let expected = canonical(expected_bytes)?;
+    let expected = input::canonical(expected_bytes)?;
 
     if generic != expected {
         return Err(format!(
@@ -85,10 +83,4 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-/// Returns the canonical JSON form of `bytes`, or an adapter error.
-fn canonical(bytes: &[u8]) -> Result<String, String> {
-    let tree = read(bytes).map_err(|error| format!("the output is not JSON: {error}"))?;
-    canonical_form(&tree).map_err(|error| format!("the output has no canonical form: {error}"))
 }

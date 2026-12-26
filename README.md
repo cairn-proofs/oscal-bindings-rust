@@ -12,8 +12,9 @@ the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://git
 
 > [!IMPORTANT]
 > **Early development.** The public API holds the version constants, the error model, the generated typed
-> model of OSCAL 1.2.3, the parse operations, and the serialize operations. It has no operation to validate an
-> OSCAL document yet, and the crate is not on crates.io. The API can change without notice.
+> model of OSCAL 1.2.3, the document facade, the assessment period, the parse operations, and the serialize
+> operations. It has no operation to validate an OSCAL document yet, and the crate is not on crates.io. The API
+> can change without notice.
 
 ## What works today
 
@@ -32,6 +33,11 @@ The public API, in the module `oscal_bindings::v1`, is:
 - **Parse and serialize.** `parse` reads OSCAL JSON text or bytes, `parse_file` reads a file, and the eight typed
   parsers return one document wrapper each. `serialize` writes compact OSCAL JSON text, and `serialize_bytes`
   writes the same JSON as bytes. The sealed `Document` trait covers `OscalDocument` and the eight wrappers.
+- **Document facade.** `DocumentFacade` wraps an `OscalDocument` or one of the eight document wrappers. Its
+  accessors give the wrapper, body, metadata, OSCAL version, and body `uuid`. `DocumentFacade::parse` and
+  `DocumentFacade::parse_file` have the same behavior as `parse` and `parse_file`. `assessment_period` reads the
+  task timing of an assessment plan or the result dates of assessment results. `AssessmentPeriod` holds the two
+  optional bounds, and `DocumentBody` holds the borrowed body of one document type.
 
 The crate-private implementation includes:
 
@@ -42,10 +48,11 @@ The crate-private implementation includes:
 - a runner for the conformance corpus of the pinned spec artifact.
 
 The [conformance report](docs/conformance.md) gives the status of each requirement. The badge above states the same
-result in one line. The corpus has 632 cases. Adapters run the `round-trip`, `parse`, `parse-typed` and `parse-file`
-cases. The `parse` cases with expected constraints wait for the constraint manifest, and the other operations wait
-for their issues. The badge states the expected failures, "539 expected failures", for the cases that do not run.
-[`conformance/expected-failures.txt`](conformance/expected-failures.txt) lists each case with its reason.
+result in one line. The corpus has 632 cases. Adapters run the `round-trip`, `parse`, `parse-typed`, `parse-file`,
+`assessment-period`, and `facade` cases. The `parse` cases with expected constraints wait for the constraint
+manifest, and the other operations wait for their issues. The badge states the expected failures,
+"521 expected failures", for the cases that do not run. [`conformance/expected-failures.txt`](conformance/expected-failures.txt)
+lists each case with its reason.
 
 ## Installation
 

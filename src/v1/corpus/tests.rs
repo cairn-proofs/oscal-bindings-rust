@@ -171,7 +171,14 @@ fn adapters_follow_the_operation_order() {
     let names = ADAPTERS.iter().map(|(name, _)| *name).collect::<Vec<_>>();
     assert_eq!(
         names,
-        vec!["round-trip", "parse", "parse-typed", "parse-file"]
+        vec![
+            "round-trip",
+            "parse",
+            "parse-typed",
+            "parse-file",
+            "assessment-period",
+            "facade"
+        ]
     );
     let (_, parse) = ADAPTERS
         .iter()
@@ -1207,4 +1214,268 @@ fn parse_file_adapter_reports_failures() {
     );
 
     let _ = fs::remove_dir_all(input::inputs_dir());
+}
+
+/// The facade adapter reports the first failure of a case.
+#[test]
+fn facade_adapter_reports_failures() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/form","operation":"facade","input-form":"text"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("does not support input-form text"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/invalid","operation":"facade","input":"documents/invalid/not-json.json","expected":"expected/catalog.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the facade construction fails"), "{error}");
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/category","operation":"facade","input":"documents/invalid/not-json.json","expected-category":"not-found"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the category is Parse, expected NotFound"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/accepts","operation":"facade","input":"documents/valid/catalog.json","expected-category":"access-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the facade construction succeeds"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/path-category","operation":"facade","input":"documents/does-not-exist.json","input-form":"path","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the category is NotFound, expected Parse"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/expected","operation":"facade","input":"documents/valid/catalog.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("expected is not a string"), "{error}");
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/no-file","operation":"facade","input":"documents/valid/catalog.json","expected":"expected/does-not-exist.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the archive has no corpus/1.2.3/expected/does-not-exist.json"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/not-json","operation":"facade","input":"documents/valid/catalog.json","expected":"documents/README.md"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the expected file is not JSON"), "{error}");
+
+    for (id, document_type) in [("facade/no-type", None), ("facade/bad-type", Some("1"))] {
+        let document_type = document_type
+            .map(|value| format!(r#","document-type":{value}"#))
+            .unwrap_or_default();
+        let text = format!(
+            r#"{{"id":"{id}","operation":"facade","input":"documents/valid/catalog.json","expected":"expected/catalog.json"{document_type}}}"#
+        );
+        let error = run_adapter("facade", &text, &archive).unwrap_err();
+        assert!(error.contains("document-type is not a string"), "{error}");
+    }
+
+    let error = run_adapter(
+        "facade",
+        r#"{"id":"facade/no-body","operation":"facade","input":"documents/valid/catalog.json","document-type":"profile","expected":"expected/catalog.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the expected document has no profile body"),
+        "{error}"
+    );
+
+    let _ = fs::remove_dir_all(input::inputs_dir());
+}
+
+/// The assessment-period adapter reports the first failure of a case.
+#[test]
+fn assessment_period_adapter_reports_failures() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/parse","operation":"assessment-period","input":"documents/invalid/not-json.json","expected-period":{"start":null,"end":null}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the parse fails"), "{error}");
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/accepts","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-category":"access-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the assessment period succeeds"), "{error}");
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/category","operation":"assessment-period","input":"documents/valid/catalog.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the category is Access, expected Parse"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/missing","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("expected-period is missing"), "{error}");
+
+    for (id, expected_period) in [
+        ("assessment-period/shape", "1"),
+        ("assessment-period/empty", "{}"),
+    ] {
+        let text = format!(
+            r#"{{"id":"{id}","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-period":{expected_period}}}"#
+        );
+        let error = run_adapter("assessment-period", &text, &archive).unwrap_err();
+        assert!(error.contains("expected-period has no start"), "{error}");
+    }
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/start-empty","operation":"assessment-period","input":"documents/valid/assessment-plan-at-frequency.json","expected-period":{"start":"2026-01-01T00:00:00Z","end":null}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the start is empty"), "{error}");
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/start-null","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-period":{"start":null,"end":null}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the start has a value, expected Null"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/start-type","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-period":{"start":1,"end":"2026-03-31T23:59:59Z"}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the start has a value"), "{error}");
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/start-text","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-period":{"start":"2026-01-15T08:00:01Z","end":"2026-03-31T23:59:59Z"}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the start is 2026-01-15T08:00:00Z, expected 2026-01-15T08:00:01Z"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/no-end","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-period":{"start":"2026-01-15T08:00:00Z"}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("expected-period has no end"), "{error}");
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/end-empty","operation":"assessment-period","input":"documents/valid/assessment-plan-at-frequency.json","expected-period":{"start":null,"end":"2026-01-01T00:00:00Z"}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(error.contains("the end is empty"), "{error}");
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/end-null","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-period":{"start":"2026-01-15T08:00:00Z","end":null}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the end has a value, expected Null"),
+        "{error}"
+    );
+
+    let error = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/end-text","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-period":{"start":"2026-01-15T08:00:00Z","end":"2026-03-31T23:59:58Z"}}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the end is 2026-03-31T23:59:59Z, expected 2026-03-31T23:59:58Z"),
+        "{error}"
+    );
+
+    let result = run_adapter(
+        "assessment-period",
+        r#"{"id":"assessment-period/ok","operation":"assessment-period","input":"documents/valid/assessment-plan-timing-kinds.json","expected-period":{"start":"2026-01-15T08:00:00Z","end":"2026-03-31T23:59:59Z"}}"#,
+        &archive,
+    );
+    assert!(result.is_ok(), "{result:?}");
+}
+
+/// The shared canonical reader returns canonical JSON and names bad input.
+#[test]
+fn canonical_reader_reports_bad_json_and_numbers() {
+    assert_eq!(
+        input::canonical(br#"{"b":1,"a":2}"#).expect("the JSON is canonicalizable"),
+        r#"{"a":2,"b":1}"#
+    );
+
+    let error = input::canonical(b"not json").unwrap_err();
+    assert!(error.starts_with("the output is not JSON:"), "{error}");
+
+    let error = input::canonical(b"[1e400]").unwrap_err();
+    assert!(
+        error.starts_with("the output has no canonical form:"),
+        "{error}"
+    );
+    assert!(error.contains("1e400"), "{error}");
 }

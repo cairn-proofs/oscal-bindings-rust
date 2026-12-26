@@ -6,7 +6,7 @@ applies to it.
 
 | Name | Value | Measure | Operations |
 |---|---|---|---|
-| `max-depth` | 128 | The number of arrays and objects that are open at one point of the input. `[[]]` has depth 2, and a scalar root has depth 0. | The JSON reader of the crate, used by `parse`, `parse_file`, `parse_assessment_plan`, `parse_assessment_results`, `parse_catalog`, `parse_component_definition`, `parse_mapping_collection`, `parse_plan_of_action_and_milestones`, `parse_profile`, and `parse_system_security_plan`. |
+| `max-depth` | 128 | The number of arrays and objects that are open at one point of the input. `[[]]` has depth 2, and a scalar root has depth 0. | The JSON reader of the crate, used by `parse`, `DocumentFacade::parse`, `parse_file`, `DocumentFacade::parse_file`, `parse_assessment_plan`, `parse_assessment_results`, `parse_catalog`, `parse_component_definition`, `parse_mapping_collection`, `parse_plan_of_action_and_milestones`, `parse_profile`, and `parse_system_security_plan`. |
 
 No limit counts the structured entries of a parse error. A parse error carries each entry, and it never states that
 its list of entries is incomplete.

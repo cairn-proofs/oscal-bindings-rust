@@ -123,7 +123,9 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 
 | Path | Role |
 |---|---|
-| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the parse operations and the serialize operations. |
+| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations and the serialize operations. |
+| `src/v1/facade.rs` | `DocumentFacade`, `DocumentBody`, `AssessmentPeriod`, the common accessors and the assessment-period walk. |
+| `src/v1/facade/tests.rs` | The scenario tests and the synthetic-document tests of the facade and the assessment period. |
 | `src/v1/parse.rs` | `parse`, `parse_file`, the eight typed parsers, and the parse pipeline. |
 | `src/v1/parse/tests.rs` | The scenario tests, the corpus tests and the 50 MiB test of the parse operations. |
 | `src/v1/serialize.rs` | The sealed `Document` trait, `serialize` and `serialize_bytes`. |
@@ -149,6 +151,8 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/corpus.rs` | The corpus runner: it selects the cases, runs the adapters and reconciles the run with the file and the record. |
 | `src/v1/corpus/input.rs` | The shared readers of case inputs and expected values. |
 | `src/v1/corpus/round_trip.rs`, `corpus/parse.rs`, `corpus/parse_typed.rs`, `corpus/parse_file.rs` | The adapters of the round-trip, parse, parse-typed and parse-file operations. |
+| `src/v1/corpus/assessment_period.rs` | The adapter of the assessment-period operation. |
+| `src/v1/corpus/facade.rs` | The adapter of the facade operation. |
 | `src/v1/corpus/tests.rs` | The unit tests of the runner and the archive-backed corpus run. |
 | `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID version 5, the two namespace constants, and SHA-1. |
 | `src/fuzzing.rs`, `fuzz/` | Fuzz entry points (`--cfg fuzzing` only) and the libFuzzer crate. `fuzz/` is its own workspace. |
