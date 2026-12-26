@@ -26,11 +26,11 @@ use std::path::PathBuf;
 use super::{AssessmentPeriod, DocumentBody, DocumentFacade};
 use crate::v1::json::canonical::canonical_form;
 use crate::v1::json::{Value, read};
-use crate::v1::model::{DateTimeWithTimezoneDatatype, Metadata, OscalDocument};
+use crate::v1::model::{DateTimeWithTimezoneDatatype, Metadata, OscalDocument, TaskTiming};
 use crate::v1::pattern::tests::pinned_archive;
 use crate::v1::{
     Category, Error, OSCAL_RELEASE, parse, parse_assessment_plan, parse_assessment_results,
-    parse_catalog, parse_component_definition, parse_mapping_collection,
+    parse_catalog, parse_component_definition, parse_file, parse_mapping_collection,
     parse_plan_of_action_and_milestones, parse_profile, parse_system_security_plan,
 };
 
@@ -216,10 +216,34 @@ fn synthetic_results(results: &[String]) -> DocumentFacade {
     DocumentFacade::parse(text).expect("the synthetic results parse")
 }
 
+/// Builds the corpus catalog with another declared OSCAL version.
+fn catalog_with_oscal_version(version: &str) -> String {
+    let mut root = read(&corpus_file("valid/catalog.json")).expect("the catalog template is JSON");
+    let catalog = member_mut(&mut root, "catalog");
+    let metadata = member_mut(catalog, "metadata");
+    set_member(
+        metadata,
+        "oscal-version",
+        Value::String(version.to_string()),
+    );
+    canonical_form(&root).expect("the synthetic catalog has a canonical form")
+}
+
 /// Compares the text of both bounds with the expected values.
 fn assert_period(period: &AssessmentPeriod<'_>, start: Option<&str>, end: Option<&str>) {
     assert_eq!(period.start().map(bound_text), start);
     assert_eq!(period.end().map(bound_text), end);
+}
+
+/// Asserts that two errors carry the same portable properties and entries.
+fn assert_same_error(actual: &Error, expected: &Error) {
+    assert_eq!(actual.category(), expected.category());
+    assert_eq!(actual.message(), expected.message());
+    assert_eq!(actual.path(), expected.path());
+    assert_eq!(actual.limit(), expected.limit());
+    assert_eq!(actual.version(), expected.version());
+    assert_eq!(actual.entries(), expected.entries());
+    assert_eq!(actual.entries_incomplete(), expected.entries_incomplete());
 }
 
 /// Returns the text of a datetime value.
@@ -606,4 +630,180 @@ fn seventh_fraction_digit_orders_the_bounds() {
         Some("2026-03-01T05:00:00.1234567-05:00"),
         Some("2026-03-01T06:00:00.0000001-05:00"),
     );
+}
+
+/// Each construction returns the parse error with every portable property.
+///
+/// spec: FAC-003
+#[test]
+fn facade_construction_preserves_each_error_property() {
+    let bytes = corpus_file("invalid/not-json.json");
+    let expected = parse(&bytes).expect_err("the corpus input is invalid");
+    let actual = DocumentFacade::parse(&bytes).expect_err("the facade parse fails");
+    assert_same_error(&actual, &expected);
+
+    let nested = format!("{}0{}", "[".repeat(129), "]".repeat(129));
+    let text = format!(
+        r#"{{"catalog":{{"uuid":"74c8ba1e-5cd4-4ad1-bbfd-fc078a8c2dd9","metadata":{{"title":"T","last-modified":"2026-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"}},"deep":{nested}}}}}"#
+    );
+    let expected = parse(text.as_bytes()).expect_err("the depth exceeds max-depth");
+    assert_eq!(expected.limit(), Some("max-depth"));
+    let actual = DocumentFacade::parse(text.as_bytes()).expect_err("the facade parse fails");
+    assert_same_error(&actual, &expected);
+
+    let text = catalog_with_oscal_version("2.0.0");
+    let expected = parse(text.as_bytes()).expect_err("the major version is unknown");
+    assert_eq!(
+        expected.version().map(|version| version.declared()),
+        Some("2.0.0")
+    );
+    let actual = DocumentFacade::parse(text.as_bytes()).expect_err("the facade parse fails");
+    assert_same_error(&actual, &expected);
+}
+
+/// The file construction returns the `parse_file` error with every property.
+///
+/// spec: FAC-003
+#[test]
+fn facade_file_errors_are_unchanged() {
+    let directory = temp_dir("file-error-parity");
+
+    let invalid = directory.join("invalid.json");
+    fs::write(&invalid, b"{").expect("the test file is written");
+    let expected = parse_file(&invalid).expect_err("the file is not JSON");
+    let actual = DocumentFacade::parse_file(&invalid).expect_err("the facade file parse fails");
+    assert_same_error(&actual, &expected);
+    assert_eq!(actual.path(), Some(invalid.as_path()));
+
+    let version = directory.join("version.json");
+    fs::write(&version, catalog_with_oscal_version("2.0.0").as_bytes())
+        .expect("the test file is written");
+    let expected = parse_file(&version).expect_err("the major version is unknown");
+    let actual = DocumentFacade::parse_file(&version).expect_err("the facade file parse fails");
+    assert_same_error(&actual, &expected);
+    assert_eq!(actual.path(), Some(version.as_path()));
+    assert!(!actual.entries().is_empty());
+
+    fs::remove_dir_all(&directory).expect("the test directory is removed");
+}
+
+/// Each bound points at the datetime value that the document holds.
+///
+/// spec: FAC-007
+#[test]
+fn bounds_borrow_the_document_values() {
+    let facade = DocumentFacade::parse(corpus_file("valid/assessment-plan-on-date.json"))
+        .expect("the plan parses");
+    let period = facade.assessment_period().expect("the plan has a period");
+    let DocumentBody::AssessmentPlan(plan) = facade.body() else {
+        panic!("the document is an assessment plan");
+    };
+    let Some(TaskTiming::OnDate(timing)) = &plan.tasks[0].timing else {
+        panic!("the task has an on-date");
+    };
+    assert!(std::ptr::eq(
+        period.start().expect("the start is present"),
+        &timing.on_date.date
+    ));
+    assert!(std::ptr::eq(
+        period.end().expect("the end is present"),
+        &timing.on_date.date
+    ));
+
+    let facade = DocumentFacade::parse(corpus_file("valid/assessment-results.json"))
+        .expect("the results parse");
+    let period = facade
+        .assessment_period()
+        .expect("the results have a period");
+    let DocumentBody::AssessmentResults(results) = facade.body() else {
+        panic!("the document is assessment results");
+    };
+    let result = &results.results[0];
+    assert!(std::ptr::eq(
+        period.start().expect("the start is present"),
+        &result.start
+    ));
+    assert!(std::ptr::eq(
+        period.end().expect("the end is present"),
+        result.end.as_ref().expect("the result has an end")
+    ));
+}
+
+/// Equal result instants keep the first values in document order.
+///
+/// spec: FAC-007.02
+#[test]
+fn equal_instant_results_keep_the_first_values() {
+    let first = result(
+        "5c1d0500-0000-4000-8000-000000000001",
+        "2026-03-01T12:00:00Z",
+        Some("2026-03-01T13:00:00Z"),
+    );
+    let second = result(
+        "5c1d0500-0000-4000-8000-000000000002",
+        "2026-03-01T07:00:00-05:00",
+        Some("2026-03-01T08:00:00-05:00"),
+    );
+    let facade = synthetic_results(&[first, second]);
+    let period = facade
+        .assessment_period()
+        .expect("the results have a period");
+
+    assert_period(
+        &period,
+        Some("2026-03-01T12:00:00Z"),
+        Some("2026-03-01T13:00:00Z"),
+    );
+}
+
+/// The task walk uses the heap for a caller-built model below the reader limit.
+///
+/// spec: FAC-005
+#[test]
+fn deep_task_nesting_uses_the_heap() {
+    let mut document = corpus_document("valid/assessment-plan-on-date.json");
+    let OscalDocument::AssessmentPlan(wrapper) = &mut document else {
+        panic!("the corpus file holds an assessment plan");
+    };
+    let mut base = wrapper.assessment_plan.tasks[0].clone();
+    base.tasks.clear();
+
+    let mut nested = base.clone();
+    for _ in 0..10_000 {
+        let mut parent = base.clone();
+        parent.tasks.push(nested);
+        nested = parent;
+    }
+    wrapper.assessment_plan.tasks = vec![nested];
+
+    let facade = DocumentFacade::from(document);
+    {
+        let period = facade.assessment_period().expect("the plan has a period");
+        assert_period(
+            &period,
+            Some("2026-05-04T10:30:00-04:00"),
+            Some("2026-05-04T10:30:00-04:00"),
+        );
+    }
+    // The drop of the model is recursive. The test only needs the walk.
+    std::mem::forget(facade);
+}
+
+/// An access error leaves the facade usable for later calls.
+///
+/// spec: FAC-004.04
+#[test]
+fn access_error_does_not_consume_the_facade() {
+    let facade =
+        DocumentFacade::parse(corpus_file("valid/catalog.json")).expect("the catalog parses");
+
+    for _ in 0..2 {
+        let error = facade
+            .assessment_period()
+            .expect_err("a catalog has no assessment period");
+        assert_eq!(error.category(), Category::Access);
+    }
+    assert!(matches!(facade.body(), DocumentBody::Catalog(_)));
+    assert!(!facade.uuid().is_empty());
+    assert!(!facade.oscal_version().is_empty());
 }

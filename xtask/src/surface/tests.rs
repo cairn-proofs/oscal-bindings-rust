@@ -34,11 +34,13 @@ const CURRENT_ENTRIES: [&str; 6] = [
     "oscal_bindings::v1::Version",
 ];
 
-/// The operation entries of the record after the public parse and serialize
-/// operations of this change.
-const PUBLIC_OPERATIONS: [&str; 19] = [
+/// The operation entries of the traceability record.
+const PUBLIC_OPERATIONS: [&str; 22] = [
     "oscal_bindings::v1::OSCAL_RELEASE",
     "oscal_bindings::v1::SPEC_VERSION",
+    "oscal_bindings::v1::DocumentFacade",
+    "oscal_bindings::v1::DocumentBody",
+    "oscal_bindings::v1::AssessmentPeriod",
     "oscal_bindings::v1::Category",
     "oscal_bindings::v1::Entry",
     "oscal_bindings::v1::Error",
@@ -225,6 +227,9 @@ pub mod oscal_bindings
 pub mod oscal_bindings::v1
 pub const oscal_bindings::v1::OSCAL_RELEASE: &str
 pub const oscal_bindings::v1::SPEC_VERSION: &str
+pub struct oscal_bindings::v1::DocumentFacade
+pub enum oscal_bindings::v1::DocumentBody
+pub struct oscal_bindings::v1::AssessmentPeriod
 pub enum oscal_bindings::v1::Category
 pub oscal_bindings::v1::Category::Parse
 pub struct oscal_bindings::v1::Entry
