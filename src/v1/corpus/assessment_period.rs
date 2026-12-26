@@ -44,10 +44,7 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
     if wants_category {
         return match facade.assessment_period() {
             Ok(_) => Err(format!("{}: the assessment period succeeds", case.id)),
-            Err(error) => {
-                input::check_category(&error, input::expected_category(case)?)?;
-                Ok(())
-            }
+            Err(error) => input::check_category(&error, input::expected_category(case)?),
         };
     }
 

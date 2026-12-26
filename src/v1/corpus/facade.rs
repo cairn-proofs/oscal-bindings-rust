@@ -75,8 +75,7 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
                     ));
                 }
             }
-            input::check_category(&error, input::expected_category(case)?)?;
-            return Ok(());
+            return input::check_category(&error, input::expected_category(case)?);
         }
     };
 
