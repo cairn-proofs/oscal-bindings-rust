@@ -33,14 +33,20 @@ fn repo_root() -> &'static Path {
         .expect("the xtask manifest directory has a parent")
 }
 
-/// Creates an empty temporary Git repository that is unique to `name`.
-fn temp_repo(name: &str) -> PathBuf {
-    let root = env::temp_dir().join(format!(
+/// Creates an empty temporary directory that is unique to `name`.
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = env::temp_dir().join(format!(
         "oscal-bindings-xtask-headers-{}-{name}",
         std::process::id()
     ));
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(&root).expect("the temporary repository directory is created");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("the temporary directory is created");
+    dir
+}
+
+/// Creates an empty temporary Git repository that is unique to `name`.
+fn temp_repo(name: &str) -> PathBuf {
+    let root = temp_dir(name);
     let status = Command::new("git")
         .args(["init", "-q"])
         .current_dir(&root)
@@ -100,16 +106,10 @@ fn copy_tracked(source: &Path, destination: &Path) {
 
 /// Returns `content` without the 14 header lines and the empty line after them.
 fn strip_header(content: &[u8]) -> &[u8] {
-    let mut lines = 0;
-    for (index, byte) in content.iter().enumerate() {
-        if *byte == b'\n' {
-            lines += 1;
-            if lines == 15 {
-                return &content[index + 1..];
-            }
-        }
-    }
-    panic!("the content has fewer than 15 lines");
+    content
+        .splitn(16, |&byte| byte == b'\n')
+        .nth(15)
+        .expect("the content has fewer than 15 lines")
 }
 
 /// The check passes on a copy of this repository and fails after one header is removed
@@ -194,12 +194,7 @@ fn third_party_copyright_line_fails() {
 /// A directory where `git ls-files` fails fails the check (LHD-006.02).
 #[test]
 fn not_a_git_checkout_fails() {
-    let dir = env::temp_dir().join(format!(
-        "oscal-bindings-xtask-headers-{}-not-git",
-        std::process::id()
-    ));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("the temporary directory is created");
+    let dir = temp_dir("not-git");
 
     let error = headers::run(&dir, false).expect_err("git ls-files fails");
     assert!(error.contains("git ls-files failed"), "{error}");
@@ -219,10 +214,15 @@ fn fix_inserts_headers_and_changes_nothing_else() {
     write(&repo, "README.md", b"# readme\n");
     add_all(&repo);
 
-    let excluded = fs::read(repo.join(".kiro/tool.rs")).expect("the excluded file is read");
-    let third_party = fs::read(repo.join("data/manifest/1.2.3/names.json"))
-        .expect("the third-party file is read");
-    let out_of_scope = fs::read(repo.join("README.md")).expect("the README is read");
+    let untouched = [
+        ".kiro/tool.rs",
+        "data/manifest/1.2.3/names.json",
+        "README.md",
+    ];
+    let before: Vec<Vec<u8>> = untouched
+        .iter()
+        .map(|path| fs::read(repo.join(path)).expect("the fixture file is read"))
+        .collect();
 
     let summary = headers::run(&repo, true).expect("the fix run succeeds");
     assert!(summary.contains("inserted src/a.rs"), "{summary}");
@@ -235,6 +235,14 @@ fn fix_inserts_headers_and_changes_nothing_else() {
         summary.contains("license headers: ok (3 owned files, 3 inserted)"),
         "{summary}"
     );
+
+    for (path, contents) in untouched.into_iter().zip(before) {
+        assert_eq!(
+            fs::read(repo.join(path)).expect("the fixture file is read"),
+            contents,
+            "the fix run changed {path}"
+        );
+    }
 
     let check = headers::run(&repo, false).expect("the fixed tree passes");
     assert!(
@@ -271,19 +279,6 @@ fn fix_inserts_headers_and_changes_nothing_else() {
             "the second fix run changed {path}"
         );
     }
-    assert_eq!(
-        fs::read(repo.join(".kiro/tool.rs")).expect("the excluded file is read"),
-        excluded
-    );
-    assert_eq!(
-        fs::read(repo.join("data/manifest/1.2.3/names.json"))
-            .expect("the third-party file is read"),
-        third_party
-    );
-    assert_eq!(
-        fs::read(repo.join("README.md")).expect("the README is read"),
-        out_of_scope
-    );
     let _ = fs::remove_dir_all(&repo);
 }
 

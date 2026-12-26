@@ -38,7 +38,7 @@ pub const COPYRIGHT_LINE: &str = "Copyright 2026 Always August, LLC";
 /// An empty string is an empty comment line. [`render`] adds the marker and one line feed to
 /// each line.
 const HEADER_TEXT: [&str; 14] = [
-    "Copyright 2026 Always August, LLC",
+    COPYRIGHT_LINE,
     "SPDX-License-Identifier: Apache-2.0",
     "",
     "Licensed under the Apache License, Version 2.0 (the \"License\");",
@@ -75,6 +75,16 @@ pub enum Style {
     Hash,
 }
 
+impl Style {
+    /// Returns the comment marker of the style.
+    fn marker(self) -> &'static str {
+        match self {
+            Style::Slash => "//",
+            Style::Hash => "#",
+        }
+    }
+}
+
 /// The class of one tracked path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Class {
@@ -104,10 +114,7 @@ pub enum Status {
 /// Each line starts with the comment marker, followed by one space and the line when the line is
 /// not empty. Each rendered line ends with one line feed.
 pub fn render(style: Style) -> String {
-    let marker = match style {
-        Style::Slash => "//",
-        Style::Hash => "#",
-    };
+    let marker = style.marker();
     let mut text = String::new();
     for line in HEADER_TEXT {
         text.push_str(marker);
@@ -303,16 +310,15 @@ pub fn run(root: &Path, fix_mode: bool) -> Result<String, String> {
                     let (fixed, status) = fix(&content, style);
                     match status {
                         Status::Unchanged => {}
-                        Status::Inserted => match fs::write(&full, &fixed) {
-                            Ok(()) => {
+                        Status::Inserted => {
+                            if let Err(e) = fs::write(&full, &fixed) {
+                                record_style(style, &mut failed_styles);
+                                failures.push(format!("{path}: cannot write: {e}"));
+                            } else {
                                 inserted += 1;
                                 inserted_lines.push(format!("inserted {path}"));
                             }
-                            Err(e) => {
-                                record_style(style, &mut failed_styles);
-                                failures.push(format!("{path}: cannot write: {e}"));
-                            }
-                        },
+                        }
                         Status::Altered => {
                             record_style(style, &mut failed_styles);
                             failures.push(format!(
@@ -331,13 +337,14 @@ pub fn run(root: &Path, fix_mode: bool) -> Result<String, String> {
 
     if !failures.is_empty() {
         let mut message = failures.join("\n");
-        for (used, style, marker) in [
-            (failed_styles[0], Style::Slash, "//"),
-            (failed_styles[1], Style::Hash, "#"),
+        for (used, style) in [
+            (failed_styles[0], Style::Slash),
+            (failed_styles[1], Style::Hash),
         ] {
             if used {
                 message.push_str(&format!(
-                    "\n\nExpected header for {marker} comments, followed by an empty line:\n\n{}",
+                    "\n\nExpected header for {} comments, followed by an empty line:\n\n{}",
+                    style.marker(),
                     render(style)
                 ));
             }
@@ -346,14 +353,12 @@ pub fn run(root: &Path, fix_mode: bool) -> Result<String, String> {
     }
 
     if fix_mode {
-        let mut summary = inserted_lines.join("\n");
-        if !summary.is_empty() {
-            summary.push('\n');
+        let summary = format!("license headers: ok ({owned} owned files, {inserted} inserted)");
+        if inserted_lines.is_empty() {
+            Ok(summary)
+        } else {
+            Ok(format!("{}\n{summary}", inserted_lines.join("\n")))
         }
-        summary.push_str(&format!(
-            "license headers: ok ({owned} owned files, {inserted} inserted)"
-        ));
-        Ok(summary)
     } else {
         Ok(format!("license headers: ok ({owned} owned files)"))
     }
