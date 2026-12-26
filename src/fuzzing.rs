@@ -1,9 +1,9 @@
 //! The entry points of the fuzz targets.
 //!
 //! `cargo fuzz` builds the crate with `--cfg fuzzing`, so only that build has
-//! this module. Each function runs the reader on the bytes of one input and
-//! walks the tree, so the fuzzer finds a panic, an integer overflow or a stack
-//! overflow.
+//! this module. Each function runs one parser or reader on the bytes of one
+//! input, so the fuzzer finds a panic, an integer overflow or a stack overflow.
+//! The URI entry point also checks the invariants that the parser promises.
 
 /// Reads `data` as JSON and walks the tree with its locations.
 ///
@@ -15,5 +15,31 @@ pub fn read_json(data: &[u8]) {
         value.visit(&mut |location, _| {
             assert!(location.to_string().starts_with('$'));
         });
+    }
+}
+
+/// Parses `data` as a URI reference and as a URI.
+///
+/// An input that is not UTF-8 is not a reference of this crate, so the
+/// function returns for it. For a successful parse, `Display` must rebuild the
+/// input, and a successful URI parse must give the same components as the
+/// reference parse. For a failure, the error offset must be at most the input
+/// length and a char boundary.
+pub fn parse_uri(data: &[u8]) {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
+
+    let reference = crate::v1::datatype::uri::parse_reference(text);
+    match &reference {
+        Ok(reference) => assert_eq!(reference.to_string(), text),
+        Err(error) => {
+            assert!(error.offset <= text.len());
+            assert!(text.is_char_boundary(error.offset));
+        }
+    }
+
+    if let Ok(uri) = crate::v1::datatype::uri::parse_uri(text) {
+        assert_eq!(reference, Ok(uri));
     }
 }

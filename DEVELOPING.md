@@ -25,11 +25,16 @@ src/v1/json/tests.rs  the archive tests, the canonical form tests, the small-sta
 src/v1/pattern.rs     the pattern translator, the compiled pattern and the cache
 src/v1/pattern/translate.rs  the translator of the two pattern dialects and its unit tests
 src/v1/pattern/tests.rs  the behavior tests and the archive tests of the patterns
+src/v1/datatype.rs  the datatype checks, the RFC 3339 datetime type and the RFC 3986 parser
+src/v1/datatype/datetime.rs  the RFC 3339 datetime type and its unit tests
+src/v1/datatype/uri.rs  the RFC 3986 URI-reference parser and its unit tests
+src/v1/datatype/base64.rs  the base64 check of RFC 4648 and its unit tests
+src/v1/datatype/tests.rs  the scenario-vector tests and the archive tests of the datatype checks
 src/v1/corpus.rs     the corpus runner: selection, expected failures and the results file
 src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run
 src/v1/uuid.rs        UUID version 5 and the two namespace constants
 src/v1/uuid/sha1.rs   SHA-1 for UUID version 5 and its unit tests
-src/fuzzing.rs        the entry point of the fuzz target, in a --cfg fuzzing build
+src/fuzzing.rs        the entry points of the fuzz targets, in a --cfg fuzzing build
 conformance/expected-failures.txt  the expected failures of this binding (VER-007)
 conformance/not-offered.txt  the conditional requirements that this binding does not offer
 docs/limits.md        the limits of the binding and their operations
@@ -38,6 +43,7 @@ fuzz/Cargo.toml       the fuzz crate, its own workspace, not a member of the roo
 fuzz/Cargo.lock       committed
 fuzz/.gitignore       target, corpus, artifacts and coverage
 fuzz/fuzz_targets/read_json.rs  the libFuzzer target of the reader
+fuzz/fuzz_targets/parse_uri.rs  the libFuzzer target of the URI parser
 data/                 the vendored files of the pinned archive, byte for byte
 tests/pin.rs          the tests that compare the crate with the pinned archive
 xtask/src/lib.rs      archive reader, VENDORED list, mismatch check
@@ -71,6 +77,7 @@ cargo xtask vendor
 mise run surface
 cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture
 mise run fuzz
+mise run fuzz-uri
 ```
 
 `mise run archive` downloads the pinned archive and verifies its sha256. `cargo test --workspace` verifies the
@@ -83,7 +90,8 @@ and `docs/conformance.md`. `cargo xtask vendor` copies the files of the archive 
 `read_time_grows_linearly` is the benchmark of the JSON reader. It is an ignored test, so the default test run does
 not run it. It reads generated inputs of 10, 25 and 50 MiB, built from the corpus documents, and it prints the time
 and the MiB per second of each input. `mise run fuzz` runs the fuzz target `read_json` for 300 seconds, with the
-corpus documents as seeds. The task `fuzz` needs the nightly toolchain
+corpus documents as seeds. `mise run fuzz-uri` runs the fuzz target `parse_uri` for 300 seconds, with URI vectors
+as seeds, and needs the same tools. The task `fuzz` needs the nightly toolchain
 (`rustup toolchain install nightly --profile minimal`) and `cargo-fuzz`
 (`cargo install cargo-fuzz --locked --version 0.13.2`).
 

@@ -9,13 +9,13 @@
 use super::{Cache, Dialect, Pattern, PatternError, SIZE_LIMIT};
 
 /// Opens the pinned archive, or stops the test with the reader message.
-fn pinned_archive() -> xtask::Archive {
+pub(crate) fn pinned_archive() -> xtask::Archive {
     xtask::pinned_archive(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))
         .unwrap_or_else(|message| panic!("{message}"))
 }
 
 /// Reads and parses `path` of the archive.
-fn archive_value(archive: &xtask::Archive, path: &str) -> crate::v1::json::Value {
+pub(crate) fn archive_value(archive: &xtask::Archive, path: &str) -> crate::v1::json::Value {
     let bytes = archive
         .file(path)
         .unwrap_or_else(|| panic!("the archive has no {path}"));
@@ -23,7 +23,10 @@ fn archive_value(archive: &xtask::Archive, path: &str) -> crate::v1::json::Value
 }
 
 /// Returns the value of the member `name` of an object.
-fn member<'a>(value: &'a crate::v1::json::Value, name: &str) -> Option<&'a crate::v1::json::Value> {
+pub(crate) fn member<'a>(
+    value: &'a crate::v1::json::Value,
+    name: &str,
+) -> Option<&'a crate::v1::json::Value> {
     match value {
         crate::v1::json::Value::Object(members) => members
             .iter()
@@ -38,7 +41,7 @@ fn member<'a>(value: &'a crate::v1::json::Value, name: &str) -> Option<&'a crate
 /// The pattern is the direct `pattern` member of the definition, or the first
 /// `pattern` member of an item of its `allOf`. The function panics when the
 /// definition or the pattern is absent.
-fn datatype_pattern(schema: &crate::v1::json::Value, datatype: &str) -> String {
+pub(crate) fn datatype_pattern(schema: &crate::v1::json::Value, datatype: &str) -> String {
     use crate::v1::json::Value;
 
     let Some(Value::Object(definitions)) = member(schema, "definitions") else {

@@ -13,7 +13,7 @@ use std::fmt;
 mod translate;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The grammar of a source pattern.
 ///
