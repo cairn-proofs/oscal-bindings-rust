@@ -141,7 +141,7 @@ fn filter_selector_cases_of_rfc_9535() {
         &value,
         &["$['a'][6]", "$['a'][7]", "$['a'][8]", "$['a'][9]"],
     );
-    assert_paths("$[?[*]]", &value, &["$['a']", "$['o']"]);
+    assert_paths("$[?@[*]]", &value, &["$['a']", "$['o']"]);
     assert_paths("$[?@[?@['b']]]", &value, &["$['a']"]);
     assert_paths("$['o'][?@['u'] || @['x']]", &value, &["$['o']['t']"]);
     assert_paths(
@@ -509,4 +509,112 @@ fn select_time_grows_linearly() {
         rates[2] < rates[0] * 2.0,
         "the time for each byte at 50 MiB is {ratio:.2} times the time at 10 MiB"
     );
+}
+
+/// `$` selects the root with the location `$`.
+#[test]
+fn root_query_selects_the_root_node() {
+    let value = document(r#"{"a": [1]}"#);
+    let nodes = selected("$", &value);
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].location.to_string(), "$");
+    assert_eq!(nodes[0].value, &value);
+}
+
+/// A scalar has no child, and an empty container has no child.
+#[test]
+fn filters_and_descendants_on_scalars_select_nothing() {
+    let value = document(r#"{"e": "f", "empty": [], "obj": {}}"#);
+    assert_paths("$['e'][?@]", &value, &[]);
+    assert_paths("$['e'][?@ == 'f']", &value, &[]);
+    assert_paths("$['e']..['x']", &value, &[]);
+    assert_paths("$['e'][0]", &value, &[]);
+    assert_paths("$['e'][*]", &value, &[]);
+    assert_paths("$['empty'][*]", &value, &[]);
+    assert_paths("$['obj'][*]", &value, &[]);
+}
+
+/// A tree that the reader did not build can hold a duplicate name.
+#[test]
+fn duplicate_member_names_use_the_first_member() {
+    let value = Value::Object(vec![
+        ("a".to_string(), Value::Number("1".to_string())),
+        ("a".to_string(), Value::Number("2".to_string())),
+        ("b".to_string(), Value::Number("3".to_string())),
+    ]);
+
+    let nodes = selected("$['a']", &value);
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].location.to_string(), "$['a']");
+    assert_eq!(nodes[0].value, &Value::Number("1".to_string()));
+
+    let nodes = selected("$..['a']", &value);
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].value, &Value::Number("1".to_string()));
+
+    let nodes = selected("$[*]", &value);
+    assert_eq!(paths(&nodes), &["$['a']", "$['a']", "$['b']"]);
+    let values: Vec<&Value> = nodes.iter().map(|node| node.value).collect();
+    assert_eq!(
+        values,
+        &[
+            &Value::Number("1".to_string()),
+            &Value::Number("2".to_string()),
+            &Value::Number("3".to_string()),
+        ]
+    );
+}
+
+/// A literal on the left of `==` compares with the string of the node.
+#[test]
+fn comparison_with_a_literal_on_the_left() {
+    let value = document(
+        r#"{"a": [3, 5, 1, 2, 4, 6, {"b": "j"}, {"b": "k"}, {"b": {}}, {"b": "kilo"}], "o": {"p": 1, "q": 2, "r": 3, "s": 5, "t": {"u": 6}}, "e": "f"}"#,
+    );
+    assert_paths("$['a'][?'kilo' == @['b']]", &value, &["$['a'][9]"]);
+    assert_paths("$['a'][?'j' == @['b']]", &value, &["$['a'][6]"]);
+    assert_paths("$['a'][?'x' == @['missing']]", &value, &[]);
+}
+
+/// Only a JSON string equals a string literal.
+#[test]
+fn comparison_does_not_coerce_other_json_types() {
+    let value = document(r#"[{"v": 1}, {"v": true}, {"v": null}, {"v": "1"}, {"v": "true"}]"#);
+    assert_paths("$[?@['v'] == '1']", &value, &["$[3]"]);
+    assert_paths("$[?@['v'] == 'true']", &value, &["$[4]"]);
+}
+
+/// An existence test can use a descendant segment after `@`.
+#[test]
+fn relative_descendant_existence_tests() {
+    let value = document(
+        r#"{"a": [3, 5, 1, 2, 4, 6, {"b": "j"}, {"b": "k"}, {"b": {}}, {"b": "kilo"}], "o": {"p": 1, "q": 2, "r": 3, "s": 5, "t": {"u": 6}}, "e": "f"}"#,
+    );
+    assert_paths(
+        "$['a'][?@..['b']]",
+        &value,
+        &["$['a'][6]", "$['a'][7]", "$['a'][8]", "$['a'][9]"],
+    );
+}
+
+/// The order of a union does not depend on the order of its queries.
+#[test]
+fn union_is_independent_of_query_order() {
+    let value = document(r#"{"a": [0, 1, 2], "b": 0}"#);
+    let queries = vec![
+        Query::parse("$['a'][2]").expect("query parses"),
+        Query::parse("$['b']").expect("query parses"),
+        Query::parse("$['a'][0]").expect("query parses"),
+        Query::parse("$['a'][*]").expect("query parses"),
+        Query::parse("$['a'][2]").expect("query parses"),
+    ];
+    let forward = select_union(&queries, &value);
+    let mut reversed = queries.clone();
+    reversed.reverse();
+    let reverse = select_union(&reversed, &value);
+
+    let expected = &["$['a'][0]", "$['a'][1]", "$['a'][2]", "$['b']"];
+    assert_eq!(paths(&forward), expected);
+    assert_eq!(paths(&reverse), expected);
+    assert!(select_union(&[], &value).is_empty());
 }

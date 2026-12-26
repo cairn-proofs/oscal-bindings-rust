@@ -183,6 +183,9 @@ impl<'a> Parser<'a> {
                     if self.skip_blanks() {
                         has_blank = true;
                     }
+                    if self.pos == self.bytes.len() {
+                        return Err(self.invalid(self.bytes.len(), UNEXPECTED_END));
+                    }
                 }
                 b']' => {
                     self.pos += 1;
@@ -425,7 +428,7 @@ impl<'a> Parser<'a> {
             let inner = if self.bytes[self.pos] == b'(' {
                 self.parse_parenthesized()?
             } else {
-                self.parse_test()?
+                self.parse_test_expr()?
             };
             return Ok(Expr::Not(Box::new(inner)));
         }
@@ -433,6 +436,48 @@ impl<'a> Parser<'a> {
             return self.parse_parenthesized();
         }
         self.parse_test()
+    }
+
+    /// Parses a test after `!`: a filter query or a function expression.
+    /// RFC 9535, Section 2.3.5.2, does not make a comparison a test, so `!`
+    /// takes a comparison only inside parentheses.
+    fn parse_test_expr(&mut self) -> Result<Expr, QueryError> {
+        self.skip_blanks();
+        if self.pos == self.bytes.len() {
+            return Err(self.invalid(self.bytes.len(), UNEXPECTED_END));
+        }
+        let start = self.pos;
+        match self.bytes[self.pos] {
+            b'@' => {
+                let relative = self.parse_relative()?;
+                self.skip_blanks();
+                if self.starts_with(b"==") {
+                    Err(self.invalid(self.pos, UNEXPECTED))
+                } else if self.comparison_operator() {
+                    Err(self.unsupported(self.pos, OPERATOR))
+                } else {
+                    Ok(match relative.singular {
+                        Some(steps) => Expr::ExistsSingular(steps),
+                        None => Expr::Exists(relative.segments),
+                    })
+                }
+            }
+            b'\'' | b'"' => Err(self.invalid(start, NOT_A_TEST)),
+            b'$' => Err(self.unsupported(start, ABSOLUTE)),
+            b'-' | b'0'..=b'9' => Err(self.unsupported(start, LITERAL)),
+            b'a'..=b'z' => {
+                let expression = self.parse_function_test()?;
+                self.skip_blanks();
+                if self.starts_with(b"==") {
+                    Err(self.invalid(start, NOT_COMPARABLE))
+                } else if self.comparison_operator() {
+                    Err(self.unsupported(self.pos, OPERATOR))
+                } else {
+                    Ok(expression)
+                }
+            }
+            _ => Err(self.invalid(start, UNEXPECTED)),
+        }
     }
 
     /// Parses a parenthesized logical expression, including its parentheses.
@@ -467,10 +512,6 @@ impl<'a> Parser<'a> {
         match self.bytes[self.pos] {
             b'@' => {
                 let relative = self.parse_relative()?;
-                self.relative_test(start, relative)
-            }
-            b'[' => {
-                let relative = self.parse_relative_segments()?;
                 self.relative_test(start, relative)
             }
             b'\'' | b'"' => {
@@ -510,7 +551,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Parses the segments of a relative query. The current position is after
-    /// `@`, or at the first bracket of an implicit relative query.
+    /// `@`.
     fn parse_relative_segments(&mut self) -> Result<RelativeQuery, QueryError> {
         let mut segments = Vec::new();
         let mut singular = Some(Vec::new());
@@ -810,6 +851,9 @@ mod tests {
             "$[?@[0]['a']=='x']",
             "$[? !@['a'] || @['b'] == 'x' && (@['c'])]",
             "$[?@['a'][?@['b']]]",
+            "$[?@..['a']]",
+            "$[?match(@, 'x')]",
+            "$[-9007199254740991]",
             "$[?match(@['a'], 'x')]",
             r"$[?!match(@['a'], '#(.|\n|\r)*')]",
         ];
@@ -846,6 +890,18 @@ mod tests {
         assert_invalid("$[?foo(@)]", UNKNOWN_FUNCTION, 3);
         assert_invalid("$[?match(@['a'])]", ARGUMENT_COUNT, 3);
         assert_invalid("$[?@['a'] == 'x' == 'y']", UNEXPECTED, 17);
+        assert_invalid("$['a',", UNEXPECTED_END, 6);
+        assert_invalid("$['a',   ", UNEXPECTED_END, 9);
+        assert_invalid("$[?['a']]", UNEXPECTED, 3);
+        assert_invalid("$[?!@['a'] == 'x']", UNEXPECTED, 11);
+        assert_invalid("$[?!'x' == 'x']", NOT_A_TEST, 4);
+        assert_invalid("$x", UNEXPECTED, 1);
+        assert_invalid("$..", UNEXPECTED_END, 3);
+        assert_invalid("$..0", UNEXPECTED, 1);
+        assert_invalid("$[a]", UNEXPECTED, 2);
+        assert_invalid("$[-]", BAD_INDEX, 2);
+        assert_invalid("$['a',]", UNEXPECTED, 6);
+        assert_invalid("$[ 'a' 'b' ]", UNEXPECTED, 7);
     }
 
     /// Each unsupported query gives the reason and offset of the design.
@@ -936,5 +992,64 @@ mod tests {
         assert_eq!(first_name(r"$['\u0061']"), "a");
         assert_eq!(first_name(r"$['\uD83D\uDE00']"), "\u{1F600}");
         assert_eq!(first_name(r"$['\ud83d\ude00']"), "\u{1F600}");
+    }
+
+    /// Each truncated query gives `UNEXPECTED_END` and no panic.
+    #[test]
+    fn truncated_queries_end_with_an_error() {
+        assert_invalid("$['a", UNEXPECTED_END, 4);
+        assert_invalid("$['\\", UNEXPECTED_END, 4);
+        assert_invalid("$[?(@['a']", UNEXPECTED_END, 10);
+        assert_invalid("$[?!", UNEXPECTED_END, 4);
+        assert_invalid("$[?match(@['a'], 'x'", UNEXPECTED_END, 20);
+        assert_invalid("$[?match(@['a']", UNEXPECTED_END, 15);
+        assert_invalid("$[?match(@['a'],", UNEXPECTED_END, 16);
+        assert_invalid("$[?(", UNEXPECTED_END, 4);
+        assert_invalid("$[?(@['a']]", UNEXPECTED, 10);
+        assert_invalid("$[?@['a'] ||]", UNEXPECTED, 12);
+    }
+
+    /// The review findings give an error and never a selection.
+    #[test]
+    fn review_regressions_reject_invalid_query_forms() {
+        assert_invalid("$..['a',", UNEXPECTED_END, 8);
+        assert_invalid("$[?@['a'],", UNEXPECTED_END, 10);
+        assert_invalid("$[?@['a'] && ['b']]", UNEXPECTED, 13);
+        assert_unsupported("$[?!@['a'] != 'x']", OPERATOR, 11);
+        assert_invalid("$[?!match(@['a'], 'x') == 'x']", NOT_COMPARABLE, 4);
+        assert_unsupported("$[?!match(@['a'], 'x') != 'x']", OPERATOR, 23);
+    }
+
+    /// `match()` reports the shape of its arguments.
+    #[test]
+    fn match_argument_errors_are_reported() {
+        assert_invalid("$[?match]", UNEXPECTED, 8);
+        assert_unsupported("$[?match(@[*], 'x')]", MATCH_ARGUMENT, 9);
+        assert_invalid("$[?match(@['a'], 'x', 'y')]", ARGUMENT_COUNT, 3);
+        assert_invalid("$[?match(@['a'], 'x' 'y')]", UNEXPECTED, 21);
+        assert_invalid("$[?match(@['a'] 'x')]", UNEXPECTED, 16);
+    }
+
+    /// Comparison operands and test literals give the documented error.
+    #[test]
+    fn operand_and_literal_errors_are_reported() {
+        assert_invalid("$[?@['a'] == @[*]]", NOT_SINGULAR, 13);
+        assert_invalid("$[?@['a'] == foo('x')]", UNKNOWN_FUNCTION, 13);
+        assert_invalid("$[?@['a'] == match(@['a'], 'x')]", NOT_COMPARABLE, 13);
+        assert_unsupported("$[?'x' != 'x']", OPERATOR, 7);
+        assert_unsupported("$[?1]", LITERAL, 3);
+        assert_unsupported("$[?true]", LITERAL, 3);
+        assert_unsupported("$[?!$['a']]", ABSOLUTE, 4);
+        assert_unsupported("$[?!count(@[*])]", FUNCTION, 4);
+        assert_unsupported("$[?!1]", LITERAL, 4);
+        assert_unsupported("$[?match(@['a'], 'x') != 'x']", OPERATOR, 22);
+    }
+
+    /// Bad escapes and surrogate pairs give the documented error.
+    #[test]
+    fn string_literal_failures_are_reported() {
+        assert_invalid(r"$['\u12']", BAD_ESCAPE, 3);
+        assert_invalid(r"$['\u12", BAD_ESCAPE, 3);
+        assert_invalid(r"$['\uD800\u0041']", LONE_SURROGATE, 3);
     }
 }

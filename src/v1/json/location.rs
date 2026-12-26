@@ -298,4 +298,18 @@ mod tests {
         assert_eq!(index.cmp(&name), Ordering::Less);
         assert_eq!(index.partial_cmp(&name), Some(Ordering::Less));
     }
+
+    /// The order reverses when the operands reverse.
+    #[test]
+    fn order_reverses_when_operands_reverse() {
+        let index = location(&[Step::Index(0)]);
+        let name = location(&[Step::Name("0")]);
+        assert_eq!(index.cmp(&name), Ordering::Less);
+        assert_eq!(name.cmp(&index), Ordering::Greater);
+
+        let a = location(&[Step::Name("a")]);
+        let a_b = location(&[Step::Name("a"), Step::Name("b")]);
+        assert_eq!(a.cmp(&a_b), Ordering::Less);
+        assert_eq!(a_b.cmp(&a), Ordering::Greater);
+    }
 }
