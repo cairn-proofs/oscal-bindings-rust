@@ -19,7 +19,7 @@ src/v1.rs             OSCAL_RELEASE, SPEC_VERSION, re-exports of the error model
 src/v1/error.rs       Category, Error, Entry, Version and their unit tests
 src/v1/json.rs        the JSON tree, the depth limit, Value and Value::visit
 src/v1/json/canonical.rs  the canonical JSON form and its unit tests
-src/v1/json/location.rs  Step, Location and the RFC 9535 Normalized Path rendering
+src/v1/json/location.rs  Step, Location, the RFC 9535 Normalized Path rendering and the order of locations
 src/v1/json/read.rs   the JSON reader and its unit tests
 src/v1/json/tests.rs  the archive tests, the canonical form tests, the small-stack tests and the benchmark
 src/v1/model.rs       the module, the declarations and the re-exports of the generated model
@@ -30,6 +30,10 @@ src/v1/model/tests.rs  the tests of the generated model
 src/v1/pattern.rs     the pattern translator, the compiled pattern and the cache
 src/v1/pattern/translate.rs  the translator of the two pattern dialects and its unit tests
 src/v1/pattern/tests.rs  the behavior tests and the archive tests of the patterns
+src/v1/query.rs       the RFC 9535 query engine: the compiled query, the nodes and the union
+src/v1/query/parse.rs  the parser of the supported RFC 9535 syntax and its unit tests
+src/v1/query/eval.rs  the evaluation of a compiled query on a JSON tree
+src/v1/query/tests.rs  the RFC 9535 cases, the archive tests and the benchmark of the queries
 src/v1/datatype.rs  the datatype checks, the RFC 3339 datetime type and the RFC 3986 parser
 src/v1/datatype/datetime.rs  the RFC 3339 datetime type and its unit tests
 src/v1/datatype/uri.rs  the RFC 3986 URI-reference parser and its unit tests
@@ -99,6 +103,7 @@ cargo xtask headers --fix
 mise run surface
 cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture
 cargo test --release -p oscal-bindings --lib -- --ignored check_time_and_memory_grow_linearly --nocapture --test-threads=1
+cargo test --release -p oscal-bindings --lib -- --ignored select_time_grows_linearly --nocapture
 mise run fuzz
 mise run fuzz-uri
 ```
@@ -114,7 +119,9 @@ and `docs/conformance.md`. `cargo xtask vendor` copies the files of the archive 
 `mise run headers` checks the license header of each owned source file, and `cargo xtask headers --fix`
 inserts a missing header. `read_time_grows_linearly` is the benchmark of the JSON reader. It is an ignored test, so the default test run does
 not run it. It reads generated inputs of 10, 25 and 50 MiB, built from the corpus documents, and it prints the time
-and the MiB per second of each input. `mise run fuzz` runs the fuzz target `read_json` for 300 seconds, with the
+and the MiB per second of each input. `select_time_grows_linearly` is the benchmark of the query engine. It is an
+ignored test. It evaluates the document context queries of each manifest entry on the same generated inputs, and
+it prints the time and the MiB per second of each input. `mise run fuzz` runs the fuzz target `read_json` for 300 seconds, with the
 corpus documents as seeds. `mise run fuzz-uri` runs the fuzz target `parse_uri` for 300 seconds, with URI vectors
 as seeds, and needs the same tools. The task `fuzz` needs the nightly toolchain
 (`rustup toolchain install nightly --profile minimal`) and `cargo-fuzz`

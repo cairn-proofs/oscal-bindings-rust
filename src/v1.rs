@@ -62,6 +62,15 @@ pub(crate) mod pattern;
     not(test),
     expect(
         dead_code,
+        reason = "the constraint kinds of a later issue evaluate the manifest queries"
+    )
+)]
+pub(crate) mod query;
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
         reason = "the parse operations of later issues check the tree against the schema"
     )
 )]
