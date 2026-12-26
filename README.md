@@ -7,10 +7,8 @@
   <a href="https://github.com/cairn-proofs/oscal-bindings-rust/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
 </p>
 
-A Rust binding of [OSCAL](https://pages.nist.gov/OSCAL/) (Open Security Controls Assessment Language) v1.2.3. It
-implements the language-neutral contract of
-[cairn-proofs/oscal-bindings-specs](https://github.com/cairn-proofs/oscal-bindings-specs) and pins spec artifact
-`0.14.0+oscal.1.2.3`.
+A Rust binding of [OSCAL](https://pages.nist.gov/OSCAL/) (Open Security Controls Assessment Language). It implements
+the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://github.com/cairn-proofs/oscal-bindings-specs).
 
 > [!WARNING]
 > **Early development.** The public API holds the version constants and the error model. It has no operation to parse,
