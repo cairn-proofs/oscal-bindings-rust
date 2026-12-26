@@ -125,7 +125,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 |---|---|
 | `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, and the error model re-exports. |
 | `src/v1/error.rs` | `Category`, `Error`, `Entry`, `Version`. Only crate code builds them. |
-| `src/v1/json.rs`, `json/read.rs`, `json/location.rs` | Crate-private JSON tree, reader and RFC 9535 location rendering. No public operation calls them yet. |
+| `src/v1/json.rs`, `json/read.rs`, `json/location.rs` | Crate-private JSON tree, reader, and RFC 9535 location rendering and order. No public operation calls them yet. |
 | `src/v1/json/canonical.rs` | Crate-private canonical form of `docs/canonical-json.md` of the pinned archive and RFC 8785. |
 | `src/v1/json/tests.rs` | Corpus tests, canonical form tests, small-stack tests, the `docs/limits.md` test, and the ignored benchmark. |
 | `src/v1/model.rs` | The module doc, the declarations and the re-exports of the generated typed model. |
@@ -133,6 +133,8 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/model/tests.rs` | The tests of the generated model, with the GEN-005 and GEN-006 citations. |
 | `src/v1/pattern.rs`, `pattern/translate.rs` | The pattern translator, the compiled pattern and the cache of `docs/regex.md`. |
 | `src/v1/pattern/tests.rs` | The PRS-007 scenario-vector tests and the archive tests of the patterns. |
+| `src/v1/query.rs`, `query/parse.rs`, `query/eval.rs` | The RFC 9535 query engine of the manifest queries: the parser, the evaluation, the nodes with their locations and the union. |
+| `src/v1/query/tests.rs` | The RFC 9535 cases, the union and order tests, the archive tests of the manifest queries, and the ignored benchmark. |
 | `src/v1/datatype.rs`, `datatype/datetime.rs`, `datatype/uri.rs`, `datatype/base64.rs` | The datatype checks of PRS-016 to PRS-019, PRS-028 and PRS-033, the datetime type of PRS-008 and the RFC 3986 parser. |
 | `src/v1/datatype/tests.rs` | The scenario-vector tests and the archive tests of the datatype checks. |
 | `src/v1/schema.rs`, `schema/compile.rs`, `schema/check.rs`, `schema/departure.rs`, `schema/number.rs` | The schema check of PRS-004, PRS-013, PRS-014, PRS-021, PRS-022, PRS-030 and PRS-032, the departure index and the number keywords. |

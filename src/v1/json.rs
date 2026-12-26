@@ -30,7 +30,7 @@ pub(crate) mod canonical;
 mod location;
 mod read;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use location::{Location, Step};
 pub(crate) use read::is_json_number;

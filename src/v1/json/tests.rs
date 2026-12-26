@@ -33,7 +33,7 @@ use super::read::{DUPLICATE_KEY, INVALID_UTF8, LONE_SURROGATE, UNEXPECTED_END};
 use super::{MAX_DEPTH, MAX_DEPTH_LIMIT, Value, read};
 
 /// The eight valid corpus documents that the tests read.
-const DOCUMENTS: [&str; 8] = [
+pub(crate) const DOCUMENTS: [&str; 8] = [
     "corpus/1.2.3/documents/valid/catalog.json",
     "corpus/1.2.3/documents/valid/profile.json",
     "corpus/1.2.3/documents/valid/component-definition.json",
@@ -346,7 +346,7 @@ fn limits_md_lists_each_limit() {
 }
 
 /// Builds one JSON array of corpus documents with at least `target` bytes.
-fn build_documents(documents: &[&[u8]], target: usize) -> Vec<u8> {
+pub(crate) fn build_documents(documents: &[&[u8]], target: usize) -> Vec<u8> {
     let mut input = Vec::with_capacity(target + 1024);
     input.push(b'[');
     let mut index = 0;
