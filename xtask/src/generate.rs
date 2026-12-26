@@ -393,20 +393,7 @@ impl<'a> Resolver<'a> {
     /// The pointer is `#` or starts with `#/`. A `~1` is a `/` and a `~0` is
     /// a `~`, as RFC 6901 states. An array index is decimal.
     fn resolve(&self, pointer: &str) -> Option<&'a Value> {
-        if pointer == "#" {
-            return Some(self.schema);
-        }
-        let rest = pointer.strip_prefix("#/")?;
-        let mut node = self.schema;
-        for part in rest.split('/') {
-            let part = part.replace("~1", "/").replace("~0", "~");
-            node = match node {
-                Value::Object(object) => object.get(&part)?,
-                Value::Array(array) => array.get(part.parse::<usize>().ok()?)?,
-                _ => return None,
-            };
-        }
-        Some(node)
+        resolve_pointer(self.schema, pointer)
     }
 
     /// Returns the manifest type of the property node at `pointer`.
@@ -564,7 +551,7 @@ pub fn generate(names: &str, schema: &[u8]) -> Result<Vec<(&'static str, String)
     ));
     render_keys(&mut keys, &entries, &models);
     render_scalars(&mut scalar, &schema_value)?;
-    render_types(&mut types, &entries, &models, &resolver)?;
+    render_types(&mut types, &entries, &models, &resolver);
     Ok(vec![
         (OUTPUT[0], keys),
         (OUTPUT[1], scalar),
@@ -579,13 +566,7 @@ pub fn generate(names: &str, schema: &[u8]) -> Result<Vec<(&'static str, String)
 /// writes no file before the generation succeeds. A read or write failure
 /// names the file. It returns the summary line of the command.
 pub fn write(root: &Path) -> Result<String, String> {
-    let names_path = root.join(DATA_DIR).join(VENDORED[1]);
-    let schema_path = root.join(DATA_DIR).join(VENDORED[0]);
-    let names = fs::read_to_string(&names_path)
-        .map_err(|e| format!("{} cannot be read: {e}", names_path.display()))?;
-    let schema = fs::read(&schema_path)
-        .map_err(|e| format!("{} cannot be read: {e}", schema_path.display()))?;
-    let files = generate(&names, &schema)?;
+    let files = generate_from_data(root)?;
     let directory = root.join(MODEL_DIR);
     fs::create_dir_all(&directory)
         .map_err(|e| format!("{} cannot be created: {e}", directory.display()))?;
@@ -607,13 +588,7 @@ pub fn write(root: &Path) -> Result<String, String> {
 /// files are equal. A missing or different file gives one line for each such
 /// file and a last line with the command to run.
 pub fn check(root: &Path) -> Result<String, String> {
-    let names_path = root.join(DATA_DIR).join(VENDORED[1]);
-    let schema_path = root.join(DATA_DIR).join(VENDORED[0]);
-    let names = fs::read_to_string(&names_path)
-        .map_err(|e| format!("{} cannot be read: {e}", names_path.display()))?;
-    let schema = fs::read(&schema_path)
-        .map_err(|e| format!("{} cannot be read: {e}", schema_path.display()))?;
-    let files = generate(&names, &schema)?;
+    let files = generate_from_data(root)?;
     let mut failures = Vec::new();
     for (name, expected) in &files {
         let path = root.join(MODEL_DIR).join(name);
@@ -631,6 +606,19 @@ pub fn check(root: &Path) -> Result<String, String> {
         failures.push("run cargo xtask gen and commit the files".to_string());
         Err(failures.join("\n"))
     }
+}
+
+/// Reads the manifest and the schema below `root` and generates the model.
+///
+/// A read failure names the file.
+fn generate_from_data(root: &Path) -> Result<Vec<(&'static str, String)>, String> {
+    let names_path = root.join(DATA_DIR).join(VENDORED[1]);
+    let schema_path = root.join(DATA_DIR).join(VENDORED[0]);
+    let names = fs::read_to_string(&names_path)
+        .map_err(|e| format!("{} cannot be read: {e}", names_path.display()))?;
+    let schema = fs::read(&schema_path)
+        .map_err(|e| format!("{} cannot be read: {e}", schema_path.display()))?;
+    generate(&names, &schema)
 }
 
 /// Validates `format`, `schema.file` and `schema.sha256` of the manifest.
@@ -1207,28 +1195,26 @@ fn escape_doc(text: &str) -> String {
         }
         let character = rest.chars().next().expect("the string is not empty");
         match character {
-            '[' | ']' | '<' | '>' | '*' => {
-                out.push('\\');
-                out.push(character);
-            }
             '\t' => out.push_str("    "),
-            _ => out.push(character),
+            _ => push_escaped(&mut out, character),
         }
         rest = &rest[character.len_utf8()..];
     }
     out
 }
 
+/// Appends `character`, escaped for rustdoc when it is one of `[ ] < > *`.
+fn push_escaped(out: &mut String, character: char) {
+    if matches!(character, '[' | ']' | '<' | '>' | '*') {
+        out.push('\\');
+    }
+    out.push(character);
+}
+
 /// Escapes the text of a URL inside an autolink.
 fn push_doc_escaped(out: &mut String, text: &str) {
     for character in text.chars() {
-        match character {
-            '[' | ']' | '<' | '>' | '*' => {
-                out.push('\\');
-                out.push(character);
-            }
-            _ => out.push(character),
-        }
+        push_escaped(out, character);
     }
 }
 
@@ -1426,7 +1412,7 @@ fn render_types(
     entries: &[Entry],
     models: &[TypeModel],
     resolver: &Resolver<'_>,
-) -> Result<(), String> {
+) {
     out.push_str("use super::scalar::*;\n\n");
     for (entry, model) in entries.iter().zip(models) {
         match model {
@@ -1443,7 +1429,6 @@ fn render_types(
             }
         }
     }
-    Ok(())
 }
 
 /// Writes `keys.rs`.
