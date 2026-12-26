@@ -184,7 +184,7 @@ fn write_value<'a>(
 /// Control characters use the short JSON escapes where one exists and
 /// lowercase `\u00xx` elsewhere. Each other character, including a slash,
 /// U+007F and U+2028, is written as itself.
-fn write_escaped(output: &mut String, text: &str) {
+pub(crate) fn write_escaped(output: &mut String, text: &str) {
     output.push('"');
     for character in text.chars() {
         match character {

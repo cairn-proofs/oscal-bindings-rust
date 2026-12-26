@@ -28,6 +28,7 @@ mod departure;
 mod number;
 
 pub(crate) use departure::Departures;
+pub(crate) use number::{compare, is_integer};
 
 #[cfg(test)]
 mod tests;

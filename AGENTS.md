@@ -129,8 +129,10 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/json/canonical.rs` | Crate-private canonical form of `docs/canonical-json.md` of the pinned archive and RFC 8785. |
 | `src/v1/json/tests.rs` | Corpus tests, canonical form tests, small-stack tests, the `docs/limits.md` test, and the ignored benchmark. |
 | `src/v1/model.rs` | The module doc, the declarations and the re-exports of the generated typed model. |
-| `src/v1/model/types.rs`, `model/scalar.rs`, `model/keys.rs` | The generated model files. `cargo xtask gen` writes them; never edit by hand. |
+| `src/v1/model/types.rs`, `model/scalar.rs`, `model/codec.rs`, `model/keys.rs` | The generated model files. `cargo xtask gen` writes them; never edit by hand. |
 | `src/v1/model/tests.rs` | The tests of the generated model, with the GEN-005 and GEN-006 citations. |
+| `src/v1/codec.rs` | The crate-private decoder and encoder of the typed model, and the one JSON writer. |
+| `src/v1/codec/tests.rs` | The behavior tests, the scenario-vector tests and the corpus round trip of the codec. |
 | `src/v1/pattern.rs`, `pattern/translate.rs` | The pattern translator, the compiled pattern and the cache of `docs/regex.md`. |
 | `src/v1/pattern/tests.rs` | The PRS-007 scenario-vector tests and the archive tests of the patterns. |
 | `src/v1/query.rs`, `query/parse.rs`, `query/eval.rs` | The RFC 9535 query engine of the manifest queries: the parser, the evaluation, the nodes with their locations and the union. |

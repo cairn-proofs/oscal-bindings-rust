@@ -137,7 +137,7 @@ fn normalize(text: &str) -> Normalized {
 /// Draft-07 section 6.1.1 gives this meaning to the `integer` type, so `1.0`,
 /// `1e2` and `15e-1` give true and false respectively. Zero is an integer in
 /// each form. The caller must pass valid JSON number text.
-pub(super) fn is_integer(text: &str) -> bool {
+pub(crate) fn is_integer(text: &str) -> bool {
     let number = normalize(text);
     number.digits.is_empty() || number.exponent >= 0
 }
@@ -189,7 +189,7 @@ fn compare_magnitude(left: &Normalized, right: &Normalized) -> Ordering {
 /// order against a number with a small exponent, which is the comparison that
 /// the schema needs for its minimum of 0 or 1. The caller must pass valid JSON
 /// number text.
-pub(super) fn compare(left: &str, right: &str) -> Ordering {
+pub(crate) fn compare(left: &str, right: &str) -> Ordering {
     let left = normalize(left);
     let right = normalize(right);
     match (left.digits.is_empty(), right.digits.is_empty()) {

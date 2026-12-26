@@ -40,8 +40,10 @@ mod types;
 #[rustfmt::skip]
 mod scalar;
 #[rustfmt::skip]
-#[cfg_attr(not(test), expect(dead_code, reason = "the codec of #12 reads the OSCAL keys"))]
-mod keys;
+mod codec;
+#[cfg(test)]
+#[rustfmt::skip]
+pub(crate) mod keys;
 #[cfg(test)]
 mod tests;
 

@@ -217,13 +217,16 @@ fn scalar_constructors_apply_the_datatype_rules() {
         &*MarkupMultilineDatatype::new("a\nb").expect("valid multiline"),
         "a\nb"
     );
-    assert_eq!(*IntegerDatatype::new(-1).expect("valid integer"), -1);
+    assert_eq!(&*IntegerDatatype::new("-1").expect("valid integer"), "-1");
     assert_eq!(
-        *NonNegativeIntegerDatatype::new(0).expect("valid integer"),
-        0
+        &*NonNegativeIntegerDatatype::new("0").expect("valid integer"),
+        "0"
     );
-    assert_eq!(*PositiveIntegerDatatype::new(1).expect("valid integer"), 1);
-    assert!(PositiveIntegerDatatype::new(0).is_err());
+    assert_eq!(
+        &*PositiveIntegerDatatype::new("1").expect("valid integer"),
+        "1"
+    );
+    assert!(PositiveIntegerDatatype::new("0").is_err());
     assert_eq!(&*StringDatatype::new("a b").expect("valid string"), "a b");
     assert!(StringDatatype::new(" a").is_err());
     assert_eq!(&*TokenDatatype::new("a-b").expect("valid token"), "a-b");
@@ -342,10 +345,10 @@ fn scalar_constructor_errors_name_the_definition_and_reason() {
         "the value is not a valid DecimalDatatype: it is not a JSON number"
     );
 
-    let error = PositiveIntegerDatatype::new(0).expect_err("the integer is zero");
+    let error = PositiveIntegerDatatype::new("0").expect_err("the integer is zero");
     assert_eq!(
         error.message(),
-        "the value is not a valid PositiveIntegerDatatype: it is 0"
+        "the value is not a valid PositiveIntegerDatatype: it is less than 1"
     );
 
     let error = DateDatatype::new("2024-13-01").expect_err("the date is invalid");

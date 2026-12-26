@@ -80,6 +80,15 @@ pub(crate) mod schema;
     not(test),
     expect(
         dead_code,
+        reason = "the parse and serialize operations of #13 decode and encode the model"
+    )
+)]
+pub(crate) mod codec;
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
         reason = "the back-matter builder and profile resolution of later issues derive identifiers"
     )
 )]
