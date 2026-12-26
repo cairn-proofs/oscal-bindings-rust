@@ -41,11 +41,10 @@ pub(crate) fn declared_version(tree: &Value) -> Option<&str> {
             if selected.is_some() {
                 return None;
             }
-            selected = Some((name.as_str(), body));
+            selected = Some(body);
         }
     }
-    let (_, body) = selected?;
-    let Value::Object(body_members) = body else {
+    let Value::Object(body_members) = selected? else {
         return None;
     };
     let Value::Object(metadata) = member(body_members, "metadata")? else {

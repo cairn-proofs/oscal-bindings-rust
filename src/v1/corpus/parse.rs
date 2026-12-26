@@ -51,10 +51,7 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
         return Err(format!("{}: the validity check accepts the input", case.id));
     }
 
-    let category_name = input::string(case, "expected-category")?;
-    let category = input::category(category_name)
-        .ok_or_else(|| format!("{}: unknown category {category_name}", case.id))?;
-    input::check_category(&error, category)?;
+    input::check_category(&error, input::expected_category(case)?)?;
 
     if has(case, "expected-min-failures") {
         let minimum = input::integer(case, "expected-min-failures")?;

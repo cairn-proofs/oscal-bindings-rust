@@ -232,6 +232,12 @@ pub(crate) fn category(name: &str) -> Option<Category> {
         .find_map(|(candidate, category)| (*candidate == name).then_some(*category))
 }
 
+/// Returns the expected error category of the case.
+pub(crate) fn expected_category(case: &Case<'_>) -> Result<Category, String> {
+    let name = string(case, "expected-category")?;
+    category(name).ok_or_else(|| format!("{}: unknown category {name}", case.id))
+}
+
 /// Checks the category of `error` against `expected`.
 ///
 /// The category must be equal to `expected`. Then `error.is(category)` must be

@@ -273,10 +273,7 @@ fn type_mismatch(
             root_key(document)
         ),
     );
-    match version {
-        Some(version) => error.with_version(version),
-        None => error,
-    }
+    with_version_property(error, &version)
 }
 
 /// Returns the OSCAL root key of `document`.
