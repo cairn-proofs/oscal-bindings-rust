@@ -1166,6 +1166,35 @@ mod tests {
         crate::v1::json::read(bytes).expect("the compiler test input is JSON")
     }
 
+    /// One document entry for a synthetic manifest.
+    const DOCUMENT_ENTRY: &str =
+        r##"{"kind":"document","name":"TestDocument","body-field":"doc","sites":["#/oneOf/0"]}"##;
+
+    /// Builds one union entry with `site` and the variant property names.
+    fn union_entry(site: &str, variants: &[&str]) -> String {
+        let variants = variants
+            .iter()
+            .map(|variant| format!(r#"{{"property":"{variant}","type":"string"}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(r#"{{"kind":"union","name":"U","sites":["{site}"],"variants":[{variants}]}}"#)
+    }
+
+    /// Builds a manifest with the test document and one union entry.
+    fn names_with_union(union: &str) -> Value {
+        read(format!(r#"{{"types":[{DOCUMENT_ENTRY},{union}]}}"#).as_bytes())
+    }
+
+    /// Asserts that a schema compile fails with the expected reason.
+    fn compile_error(schema: &Value, names: &Value, flags: &[(&str, &[&str])], expected: &str) {
+        let error = Schema::compile(schema, names, flags)
+            .expect_err("the synthetic schema must not compile");
+        assert!(
+            error.reason.contains(expected),
+            "expected {expected:?} in {error}"
+        );
+    }
+
     /// An unknown validation keyword gives a compile error at its schema.
     #[test]
     fn unknown_keyword_is_a_compile_error() {
@@ -1195,5 +1224,447 @@ mod tests {
         );
         let error = Schema::compile(&schema, &names(), &[]).expect_err("the reference cycle fails");
         assert!(error.reason.contains("cycle"), "{error}");
+    }
+
+    /// Each malformed naming manifest gives a compile error.
+    #[test]
+    fn malformed_manifest_is_a_compile_error() {
+        let cases = [
+            (r#"[]"#, "names.json is not an object"),
+            (r#"{}"#, "no types member"),
+            (r#"{"types":{}}"#, "types of names.json are not an array"),
+            (
+                r#"{"types":[1]}"#,
+                "type entry 0 of names.json is not an object",
+            ),
+            (
+                r#"{"types":[{"kind":1}]}"#,
+                "the kind of type entry 0 is not a string",
+            ),
+            (
+                r#"{"types":[{"kind":"document"}]}"#,
+                "type entry 0 has no name member",
+            ),
+            (
+                r#"{"types":[{"kind":"document","name":1}]}"#,
+                "the name of type entry 0 is not a string",
+            ),
+            (
+                r#"{"types":[{"kind":"document","name":"D"}]}"#,
+                "type entry 0 has no sites member",
+            ),
+            (
+                r#"{"types":[{"kind":"document","name":"D","sites":1}]}"#,
+                "the sites of type entry 0 is not an array",
+            ),
+            (
+                r#"{"types":[{"kind":"document","name":"D","sites":[1]}]}"#,
+                "the sites of type entry 0 holds a non-string",
+            ),
+            (
+                r##"{"types":[{"kind":"document","name":"D","sites":["#/oneOf/0"]}]}"##,
+                "type entry 0 has no body-field member",
+            ),
+            (
+                r##"{"types":[{"kind":"document","name":"D","sites":["#/oneOf/0"],"body-field":1}]}"##,
+                "the body-field of type entry 0 is not a string",
+            ),
+        ];
+        for (text, expected) in cases {
+            let names = read(text.as_bytes());
+            compile_error(&schema("{}"), &names, &[], expected);
+        }
+
+        let union_cases = [
+            (
+                r##"{"kind":"union","sites":["#/definitions/body"]}"##,
+                "has no name member",
+            ),
+            (
+                r##"{"kind":"union","name":1,"sites":["#/definitions/body"]}"##,
+                "the name of type entry 1 is not a string",
+            ),
+            (
+                r#"{"kind":"union","name":"U"}"#,
+                "type entry 1 has no sites member",
+            ),
+            (
+                r##"{"kind":"union","name":"U","sites":"#/definitions/body"}"##,
+                "the sites of type entry 1 is not an array",
+            ),
+            (
+                r##"{"kind":"union","name":"U","sites":["#/definitions/body"]}"##,
+                "has no variants member",
+            ),
+            (
+                r##"{"kind":"union","name":"U","sites":["#/definitions/body"],"variants":{}}"##,
+                "the variants of union \"U\" are not an array",
+            ),
+            (
+                r##"{"kind":"union","name":"U","sites":["#/definitions/body"],"variants":[1]}"##,
+                "variant 0 of union \"U\" is not an object",
+            ),
+            (
+                r##"{"kind":"union","name":"U","sites":["#/definitions/body"],"variants":[{"type":"string"}]}"##,
+                "variant 0 of union \"U\" has no string property",
+            ),
+            (
+                r##"{"kind":"union","name":"U","sites":["#/definitions/body"],"variants":[{"property":"a"}]}"##,
+                "variant 0 of union \"U\" has no string type",
+            ),
+            (
+                r##"{"kind":"union","name":"U","sites":["#/definitions/body"],"variants":[{"property":"a","type":1}]}"##,
+                "variant 0 of union \"U\" has no string type",
+            ),
+            (
+                r##"{"kind":"union","name":"U","sites":["#/definitions/body"],"variants":[{"property":"a","type":"string"},{"property":"a","type":"number"}]}"##,
+                "repeats variant property \"a\"",
+            ),
+        ];
+        for (entry, expected) in union_cases {
+            let names = names_with_union(entry);
+            compile_error(&schema("{}"), &names, &[], expected);
+        }
+    }
+
+    /// Each unsupported keyword value gives a compile error.
+    #[test]
+    fn unsupported_keyword_values_are_compile_errors() {
+        let cases = [
+            ("[]", "a schema is not an object"),
+            (r#"{"type":"bogus"}"#, "is not a JSON type"),
+            (r#"{"type":[]}"#, "the type array is empty"),
+            (r#"{"type":["string","bogus"]}"#, "is not a JSON type"),
+            (r#"{"type":["string",1]}"#, "holds a non-string"),
+            (
+                r#"{"type":1}"#,
+                "the type member is not a string or an array",
+            ),
+            (
+                r#"{"properties":[]}"#,
+                "the properties member is not an object",
+            ),
+            (
+                r#"{"required":"doc"}"#,
+                "the required member is not an array",
+            ),
+            (
+                r#"{"required":["doc",1]}"#,
+                "the required array holds a non-string",
+            ),
+            (
+                r#"{"additionalProperties":true}"#,
+                "additionalProperties true is not supported",
+            ),
+            (
+                r#"{"additionalProperties":1}"#,
+                "the additionalProperties member is not a boolean",
+            ),
+            (r#"{"items":[]}"#, "the items member is not a schema object"),
+            (r#"{"minItems":"1"}"#, "the minItems member is not a number"),
+            (
+                r#"{"minItems":-1}"#,
+                "minItems is not a non-negative integer",
+            ),
+            (
+                r#"{"minItems":1.5}"#,
+                "minItems is not a non-negative integer",
+            ),
+            (r#"{"anyOf":[]}"#, "the anyOf array is empty"),
+            (r#"{"anyOf":{}}"#, "the anyOf member is not an array"),
+            (r#"{"anyOf":[1]}"#, "anyOf item 0 is not a schema object"),
+            (r#"{"allOf":{}}"#, "the allOf member is not an array"),
+            (r#"{"allOf":[1]}"#, "allOf item 0 is not a schema object"),
+            (r#"{"oneOf":[]}"#, "oneOf occurs below the root"),
+            (r#"{"enum":[]}"#, "the enum is empty"),
+            (r#"{"enum":"x"}"#, "the enum member is not an array"),
+            (r#"{"enum":["x",1]}"#, "the enum array holds a non-string"),
+            (r#"{"pattern":1}"#, "the pattern member is not a string"),
+            (r#"{"pattern":"["}"#, "the pattern does not compile"),
+            (r#"{"minimum":"1"}"#, "the minimum member is not a number"),
+            (r#"{"$ref":1}"#, "a $ref is not a string"),
+            (
+                r##"{"$ref":"#/other/x"}"##,
+                "is not a member of definitions",
+            ),
+            (
+                r##"{"$ref":"#/definitions/body","type":"string"}"##,
+                "a $ref has a validation keyword next to it",
+            ),
+            (r#"{"definitions":{}}"#, "definitions occurs below the root"),
+            (r#"{"title":1}"#, "the annotation \"title\" is not a string"),
+        ];
+        for (body, expected) in cases {
+            compile_error(&schema(body), &names(), &[], expected);
+        }
+    }
+
+    /// Combinator shapes that need more than one walk give a compile error.
+    #[test]
+    fn combinator_shapes_are_compile_errors() {
+        let cases = [
+            (
+                r#"{"allOf":[{"type":"object"}]}"#,
+                "an allOf item admits an object or an array",
+            ),
+            (
+                r#"{"allOf":[{"type":"array","items":{"type":"string"}}]}"#,
+                "an allOf item admits an object or an array",
+            ),
+            (
+                r#"{"anyOf":[{"type":"object"},{"type":"object"}]}"#,
+                "two anyOf branches admit an object",
+            ),
+            (
+                r#"{"anyOf":[{"type":"array"},{"type":"array"}]}"#,
+                "two anyOf branches admit an array",
+            ),
+        ];
+        for (body, expected) in cases {
+            compile_error(&schema(body), &names(), &[], expected);
+        }
+    }
+
+    /// Each unsupported root document form gives a compile error.
+    #[test]
+    fn root_document_forms_are_compile_errors() {
+        let branch = r#"{"properties":{"$schema":{"type":"string"},"doc":{"type":"string"}},"required":["doc"],"additionalProperties":false}"#;
+        let valid = format!(r#"{{"oneOf":[{branch}]}}"#);
+        let valid_schema = read(valid.as_bytes());
+        assert!(
+            Schema::compile(&valid_schema, &names(), &[]).is_ok(),
+            "the synthetic document form compiles"
+        );
+
+        compile_error(&read(br#"{}"#), &names(), &[], "the root has no oneOf");
+
+        let missing_site = read(
+            br##"{"types":[{"kind":"document","name":"D","body-field":"doc","sites":["#/oneOf/1"]}]}"##,
+        );
+        compile_error(
+            &valid_schema,
+            &missing_site,
+            &[],
+            "no document entry names this root oneOf branch",
+        );
+
+        let two_branches = read(format!(r#"{{"oneOf":[{branch},{branch}]}}"#).as_bytes());
+        compile_error(
+            &two_branches,
+            &names(),
+            &[],
+            "the document entries and the root oneOf branches do not match",
+        );
+
+        let duplicate_sites = read(
+            format!(
+                r##"{{"types":[{DOCUMENT_ENTRY},{{"kind":"document","name":"Other","body-field":"doc","sites":["#/oneOf/0"]}}]}}"##
+            )
+            .as_bytes(),
+        );
+        compile_error(
+            &valid_schema,
+            &duplicate_sites,
+            &[],
+            "two document entries name one site",
+        );
+
+        let extra_keyword = read(
+            br#"{"oneOf":[{"type":"object","properties":{"$schema":{"type":"string"},"doc":{"type":"string"}},"required":["doc"],"additionalProperties":false}]}"#,
+        );
+        compile_error(
+            &extra_keyword,
+            &names(),
+            &[],
+            "document branch keyword \"type\" is not supported",
+        );
+
+        let open_branch = read(
+            br#"{"oneOf":[{"properties":{"$schema":{"type":"string"},"doc":{"type":"string"}},"required":["doc"]}]}"#,
+        );
+        compile_error(
+            &open_branch,
+            &names(),
+            &[],
+            "a document branch is not closed",
+        );
+
+        let wrong_required = read(
+            br#"{"oneOf":[{"properties":{"$schema":{"type":"string"},"doc":{"type":"string"}},"required":["other"],"additionalProperties":false}]}"#,
+        );
+        compile_error(
+            &wrong_required,
+            &names(),
+            &[],
+            "a document branch must require only its body field",
+        );
+
+        for properties in [
+            r#"{"doc":{"type":"string"}}"#,
+            r#"{"$schema":{"type":"string"},"doc":{"type":"string"},"extra":{"type":"string"}}"#,
+        ] {
+            let bad_properties = read(
+                format!(
+                    r#"{{"oneOf":[{{"properties":{properties},"required":["doc"],"additionalProperties":false}}]}}"#
+                )
+                .as_bytes(),
+            );
+            compile_error(
+                &bad_properties,
+                &names(),
+                &[],
+                "a document branch must define $schema and its body field",
+            );
+        }
+    }
+
+    /// Each unsupported union site and required flag gives a compile error.
+    #[test]
+    fn union_sites_and_flags_are_compile_errors() {
+        let branch_a = r#"{"properties":{"a":{"type":"string"},"common":{"type":"string"}},"required":["a"],"additionalProperties":false}"#;
+        let branch_b = r#"{"properties":{"b":{"type":"string"},"common":{"type":"string"}},"required":["b"],"additionalProperties":false}"#;
+        let union_body = |a: &str, b: &str| format!(r#"{{"type":"object","anyOf":[{a},{b}]}}"#);
+        let union = union_entry("#/definitions/body", &["a", "b"]);
+        let names = names_with_union(&union);
+        let valid_body = union_body(branch_a, branch_b);
+        let valid = Schema::compile(&schema(&valid_body), &names, &[("U", &["common"])]);
+        assert!(valid.is_ok(), "the synthetic union compiles: {valid:?}");
+
+        let missing_site = names_with_union(&union_entry("#/definitions/missing", &["a", "b"]));
+        compile_error(
+            &schema(&valid_body),
+            &missing_site,
+            &[],
+            "the union site is not a schema object",
+        );
+
+        compile_error(
+            &schema(r#"{"type":"object"}"#),
+            &names,
+            &[],
+            "the union site has no anyOf",
+        );
+        compile_error(
+            &schema(&format!(
+                r#"{{"type":"array","anyOf":[{branch_a},{branch_b}]}}"#
+            )),
+            &names,
+            &[],
+            "the union site is not of type object",
+        );
+
+        let extra_keyword = r#"{"type":"object","properties":{"a":{"type":"string"},"common":{"type":"string"}},"required":["a"],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(extra_keyword, branch_b)),
+            &names,
+            &[],
+            "union branch keyword \"type\" is not supported",
+        );
+
+        let open_branch =
+            r#"{"properties":{"a":{"type":"string"},"common":{"type":"string"}},"required":["a"]}"#;
+        compile_error(
+            &schema(&union_body(open_branch, branch_b)),
+            &names,
+            &[],
+            "a union branch is not closed",
+        );
+
+        let no_properties = r#"{"required":["a"],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(no_properties, branch_b)),
+            &names,
+            &[],
+            "a union branch has no properties",
+        );
+
+        let undefined_required = r#"{"properties":{"a":{"type":"string"}},"required":["b"],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(undefined_required, branch_b)),
+            &names,
+            &[],
+            "a union branch requires a member that it does not define",
+        );
+
+        let no_variant = r#"{"properties":{"common":{"type":"string"}},"required":[],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(no_variant, branch_b)),
+            &names,
+            &[],
+            "defines 0 variant properties",
+        );
+
+        let two_variants = r#"{"properties":{"a":{"type":"string"},"b":{"type":"string"},"common":{"type":"string"}},"required":["a"],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(two_variants, branch_b)),
+            &names,
+            &[],
+            "defines 2 variant properties",
+        );
+
+        let missing_variant =
+            names_with_union(&union_entry("#/definitions/body", &["a", "b", "c"]));
+        compile_error(
+            &schema(&valid_body),
+            &missing_variant,
+            &[],
+            "no branch of union \"U\" defines variant \"c\"",
+        );
+
+        let different_shared = r#"{"properties":{"b":{"type":"string"},"common":{"type":"number"}},"required":["b"],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(branch_a, different_shared)),
+            &names,
+            &[],
+            "define \"common\" differently",
+        );
+
+        let same_variant_names = names_with_union(&union_entry("#/definitions/body", &["a"]));
+        let second_a = r#"{"properties":{"a":{"type":"number"}},"required":["a"],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(branch_a, second_a)),
+            &same_variant_names,
+            &[],
+            "two branches of union \"U\" define \"a\"",
+        );
+
+        let duplicate_sites = read(
+            format!(
+                r#"{{"types":[{DOCUMENT_ENTRY},{},{}]}}"#,
+                union_entry("#/definitions/body", &["a", "b"]),
+                union_entry("#/definitions/body", &["a", "b"])
+                    .replace(r#""name":"U""#, r#""name":"V""#)
+            )
+            .as_bytes(),
+        );
+        compile_error(
+            &schema(&valid_body),
+            &duplicate_sites,
+            &[],
+            "two union entries name one site",
+        );
+
+        compile_error(
+            &schema(&valid_body),
+            &names,
+            &[("Missing", &["common"])],
+            "of the required flags is not a union of names.json",
+        );
+
+        let missing_flag = r#"{"properties":{"b":{"type":"string"}},"required":["b"],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(branch_a, missing_flag)),
+            &names,
+            &[("U", &["common"])],
+            "the flag \"common\" is not a property of each branch",
+        );
+
+        let required_flag = r#"{"properties":{"a":{"type":"string"},"common":{"type":"string"}},"required":["a","common"],"additionalProperties":false}"#;
+        compile_error(
+            &schema(&union_body(required_flag, branch_b)),
+            &names,
+            &[("U", &["common"])],
+            "the flag \"common\" is required by a branch",
+        );
     }
 }

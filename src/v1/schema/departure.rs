@@ -259,4 +259,28 @@ mod tests {
             assert!(Departures::from_index(&index).is_err(), "{text}");
         }
     }
+
+    /// Each malformed shape of a requirement index gives an error.
+    #[test]
+    fn malformed_index_shapes_are_errors() {
+        let cases = [
+            r#"[]"#,
+            r#"{"requirements":[]}"#,
+            r#"{"format":"1","requirements":[]}"#,
+            r#"{"format":1}"#,
+            r#"{"format":1,"requirements":{}}"#,
+            r#"{"format":1,"requirements":[1]}"#,
+            r#"{"format":1,"requirements":[{}]}"#,
+            r#"{"format":1,"requirements":[{"id":1}]}"#,
+            r#"{"format":1,"requirements":[{"id":"A","departures":[1]}]}"#,
+            r#"{"format":1,"requirements":[{"id":"A","departures":["D-001x"]}]}"#,
+        ];
+        for text in cases {
+            let index = index(text);
+            assert!(Departures::from_index(&index).is_err(), "{text}");
+        }
+
+        let index = index(r#"{"format":1.0,"requirements":[],"ignored":{"x":1}}"#);
+        assert!(Departures::from_index(&index).is_ok());
+    }
 }

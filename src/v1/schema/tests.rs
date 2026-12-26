@@ -91,6 +91,17 @@ fn merge_roots(values: Vec<Value>) -> Value {
     Value::Object(members)
 }
 
+/// Compiles a one-document schema whose body is `body`.
+fn synthetic_schema(body: &str) -> Schema {
+    let names = parse(
+        r##"{"types":[{"kind":"document","name":"TestDocument","body-field":"doc","sites":["#/oneOf/0"]}]}"##,
+    );
+    let schema = parse(&format!(
+        r##"{{"definitions":{{"body":{body}}},"oneOf":[{{"properties":{{"$schema":{{"type":"string"}},"doc":{{"$ref":"#/definitions/body"}}}},"required":["doc"],"additionalProperties":false}}]}}"##
+    ));
+    Schema::compile(&schema, &names, &[]).expect("the synthetic schema compiles")
+}
+
 /// Returns the entry at `index` of `error`.
 fn entry_at(error: &Error, index: usize) -> &Entry {
     &error.entries()[index]
@@ -860,5 +871,150 @@ fn check_time_and_memory_grow_linearly() {
     assert!(
         memory_50 < 2.0 * memory_10,
         "peak bytes per byte grew: 10 MiB {memory_10}, 50 MiB {memory_50}"
+    );
+}
+
+/// The root accepts `$schema` and rejects a member outside its document
+/// branch.
+#[test]
+fn root_schema_member_is_accepted_and_unknown_root_member_fails() {
+    let valid = parse(&format!(
+        r##"{{"$schema":"https://example.com/oscal-schema","catalog":{{"uuid":"{UUID}","metadata":{}}}}}"##,
+        metadata("")
+    ));
+    assert_eq!(
+        check(&valid)
+            .expect("the root schema member is accepted")
+            .body_field(),
+        "catalog"
+    );
+
+    let tree = parse(&format!(
+        r##"{{"unknown":1,"catalog":{{"uuid":"{UUID}","metadata":{}}}}}"##,
+        metadata("")
+    ));
+    let (_error, entry) = one_entry(&tree);
+    assert_eq!(
+        entry,
+        "$|the object holds the member \"unknown\", which the schema does not define"
+    );
+}
+
+/// An array below its minItems bound fails at the array.
+#[test]
+fn array_minimum_is_checked() {
+    assert!(
+        check(&profile("")).is_ok(),
+        "the profile with one import conforms"
+    );
+
+    let tree = profile_with_imports("[]", "");
+    let (_error, entry) = one_entry(&tree);
+    assert_eq!(
+        entry,
+        "$['profile']['imports']|the array has 0 items, and the schema requires at least 1"
+    );
+}
+
+/// A non-union anyOf dispatches an object and an array, and gives one fault
+/// for a scalar.
+#[test]
+fn non_union_any_of_dispatches_structures_and_values() {
+    let schema = synthetic_schema(
+        r#"{"anyOf":[{"type":"object","properties":{"x":{"type":"string"}},"required":["x"],"additionalProperties":false},{"type":"array","items":{"type":"integer"},"minItems":1}]}"#,
+    );
+    let departures = Departures::vendored();
+
+    for text in [r#"{"doc":{"x":"ok"}}"#, r#"{"doc":[1,2]}"#] {
+        let tree = parse(text);
+        assert!(schema.check(&tree, departures).is_ok(), "{text} conforms");
+    }
+
+    let tree = parse(r#"{"doc":{}}"#);
+    let error = schema
+        .check(&tree, departures)
+        .expect_err("the object branch lacks x");
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(entry_at(&error, 0).location(), "$['doc']");
+    assert_eq!(
+        entry_at(&error, 0).message(),
+        "the object has no member \"x\""
+    );
+
+    let tree = parse(r#"{"doc":[]}"#);
+    let error = schema
+        .check(&tree, departures)
+        .expect_err("the array branch has no item");
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(entry_at(&error, 0).location(), "$['doc']");
+    assert_eq!(
+        entry_at(&error, 0).message(),
+        "the array has 0 items, and the schema requires at least 1"
+    );
+
+    let tree = parse(r#"{"doc":[1,"x"]}"#);
+    let error = schema
+        .check(&tree, departures)
+        .expect_err("the array item is not an integer");
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(entry_at(&error, 0).location(), "$['doc'][1]");
+    assert_eq!(
+        entry_at(&error, 0).message(),
+        "the value is not of type integer"
+    );
+
+    let tree = parse(r#"{"doc":1}"#);
+    let error = schema
+        .check(&tree, departures)
+        .expect_err("no alternative accepts a number");
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(entry_at(&error, 0).location(), "$['doc']");
+    assert_eq!(
+        entry_at(&error, 0).message(),
+        "the value matches no alternative: the value is not of type object or the value is not of type array"
+    );
+}
+
+/// A pattern failure names the definition that holds the pattern.
+#[test]
+fn pattern_failure_names_its_definition() {
+    let schema = synthetic_schema(r#"{"type":"string","pattern":"^a+$"}"#);
+    let departures = Departures::vendored();
+
+    let tree = parse(r#"{"doc":"aaa"}"#);
+    assert!(schema.check(&tree, departures).is_ok());
+
+    let tree = parse(r#"{"doc":"bbb"}"#);
+    let error = schema
+        .check(&tree, departures)
+        .expect_err("the pattern rejects the value");
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(entry_at(&error, 0).location(), "$['doc']");
+    assert_eq!(
+        entry_at(&error, 0).message(),
+        "the value does not match the pattern of body"
+    );
+}
+
+/// A type failure lists each declared type name.
+#[test]
+fn type_error_lists_declared_types() {
+    let schema = synthetic_schema(r#"{"type":["string","null"]}"#);
+    let departures = Departures::vendored();
+
+    for text in [r#"{"doc":"x"}"#, r#"{"doc":null}"#] {
+        let tree = parse(text);
+        assert!(schema.check(&tree, departures).is_ok(), "{text} conforms");
+    }
+
+    let tree = parse(r#"{"doc":true}"#);
+    let error = schema
+        .check(&tree, departures)
+        .expect_err("a boolean is neither a string nor null");
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(entry_at(&error, 0).location(), "$['doc']");
+    assert_eq!(
+        entry_at(&error, 0).message(),
+        "the value is not of type string or null"
     );
 }

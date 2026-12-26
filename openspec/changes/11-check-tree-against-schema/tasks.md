@@ -91,7 +91,7 @@ command to `openspec/changes/11-check-tree-against-schema/.kiro/workflow-output/
   `mise run check-binding` prints `binding check: ok`, and that
   `cargo test -p xtask --lib --locked requirements::tests` and
   `cargo test -p xtask --test record --locked` pass.
-- [ ] 6.2 Verify that `cargo fmt --all --check`,
+- [x] 6.2 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo deny check` and
   `mise run surface` each exit 0. Verify that
   `RUSTFLAGS='--cfg fuzzing' cargo build -p oscal-bindings --locked --target-dir target/fuzzing-check`

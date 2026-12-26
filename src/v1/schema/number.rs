@@ -245,4 +245,24 @@ mod tests {
         assert_eq!(compare(small, "1"), Ordering::Less);
         assert_eq!(compare(small, "0"), Ordering::Greater);
     }
+
+    /// The conversion of a minItems value rejects fractions, negative values
+    /// and values above usize.
+    #[test]
+    fn min_items_number_conversion_is_bounded() {
+        for (text, expected) in [
+            ("0", Some(0)),
+            ("0e99999999999999999999", Some(0)),
+            ("1.0", Some(1)),
+            ("1e2", Some(100)),
+            ("1.5", None),
+            ("1e-1", None),
+            ("-1", None),
+            ("999999999999999999999999999999", None),
+            ("1e99999999999999999999", None),
+        ] {
+            assert_eq!(to_usize(text), expected, "{text}");
+        }
+        assert_eq!(to_usize(&usize::MAX.to_string()), Some(usize::MAX));
+    }
 }
