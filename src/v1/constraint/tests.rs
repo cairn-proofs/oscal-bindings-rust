@@ -108,6 +108,18 @@ fn vendored_manifest_loads() {
     assert_eq!(index_has_key.departure(), Some("D-007"));
 }
 
+/// Each constraint kind has its name in the vendored manifest.
+#[test]
+fn kind_names_match_the_manifest() {
+    assert_eq!(Kind::AllowedValues.name(), "allowed-values");
+    assert_eq!(Kind::Matches.name(), "matches");
+    assert_eq!(Kind::HasCardinality.name(), "has-cardinality");
+    assert_eq!(Kind::IsUnique.name(), "is-unique");
+    assert_eq!(Kind::Index.name(), "index");
+    assert_eq!(Kind::IndexHasKey.name(), "index-has-key");
+    assert_eq!(Kind::Expect.name(), "expect");
+}
+
 /// A root problem gives the reason and no entry position.
 #[test]
 fn manifest_root_errors() {

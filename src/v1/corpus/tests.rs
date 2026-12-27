@@ -1131,6 +1131,31 @@ fn parse_adapter_reports_mismatches() {
     }
 }
 
+/// Without expected constraints, the parse adapter accepts entries with no
+/// departure and rejects an entry that carries one.
+#[test]
+fn parse_adapter_checks_constraint_entries_without_an_expected_list() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let result = run_adapter(
+        "parse",
+        r#"{"id":"parse/no-departures","operation":"parse","input":"documents/invalid/constraints/oscal-control-prop-name.json","expected-category":"parse-error"}"#,
+        &archive,
+    );
+    assert_eq!(result, Ok(()));
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/unexpected-departure","operation":"parse","input":"documents/invalid/constraints/oscal-system-implementation-component-depends-on-link-index.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the constraint entry at") && error.contains("has a departure"),
+        "{error}"
+    );
+}
+
 /// The round-trip adapter reports the first failure of a case.
 #[test]
 fn round_trip_adapter_reports_failures() {

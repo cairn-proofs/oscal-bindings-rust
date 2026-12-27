@@ -976,6 +976,141 @@ fn vendored_departures_have_the_entry_form() {
     assert!(count > 0, "the manifest has a departure");
 }
 
+/// Each typed parser applies the constraint step before it compares the type.
+///
+/// spec: PRS-015.01
+#[test]
+fn typed_parsers_apply_the_constraint_step() {
+    let text = priority_control_property();
+    let expected = parse_error(text.as_bytes());
+    assert_eq!(expected.category(), Category::Parse);
+    assert!(
+        expected
+            .entries()
+            .iter()
+            .any(|entry| entry.id() == Some("oscal-control-prop-name"))
+    );
+
+    macro_rules! check {
+        ($parse:path) => {{
+            let actual = $parse(text.as_bytes())
+                .expect_err("the typed parser rejects the constraint failure");
+            assert_eq!(actual.category(), Category::Parse, stringify!($parse));
+            assert_eq!(actual.message(), expected.message(), stringify!($parse));
+            assert_eq!(actual.entries(), expected.entries(), stringify!($parse));
+            assert_eq!(actual.version(), expected.version(), stringify!($parse));
+        }};
+    }
+
+    check!(parse_assessment_plan);
+    check!(parse_assessment_results);
+    check!(parse_catalog);
+    check!(parse_component_definition);
+    check!(parse_mapping_collection);
+    check!(parse_plan_of_action_and_milestones);
+    check!(parse_profile);
+    check!(parse_system_security_plan);
+}
+
+/// A parse-file error retains the entries of a constraint failure and names
+/// the file.
+///
+/// spec: PRS-015.01
+#[test]
+fn parse_file_preserves_constraint_failures() {
+    let directory = temp_dir("constraint-manifest-file");
+    let path = directory.join("catalog.json");
+    let text = priority_control_property();
+    fs::write(&path, text.as_bytes()).expect("the test file is written");
+
+    let expected = parse_error(text.as_bytes());
+    let actual = parse_file(&path).expect_err("the file fails the manifest");
+    assert_eq!(actual.category(), Category::Parse);
+    assert_eq!(actual.path(), Some(path.as_path()));
+    assert_eq!(actual.message(), expected.message());
+    assert_eq!(actual.entries(), expected.entries());
+    assert_eq!(actual.version(), expected.version());
+    assert_eq!(actual.limit(), expected.limit());
+
+    fs::remove_dir_all(&directory).expect("the test directory is removed");
+}
+
+/// A constraint error message states the number of failures with the right
+/// singular or plural noun.
+#[test]
+fn constraint_error_message_counts_failures() {
+    let one = parse_error(corpus_file(
+        "invalid/constraints/oscal-activity-type-cardinality.json",
+    ));
+    assert_eq!(one.entries().len(), 1);
+    assert_eq!(
+        one.message(),
+        format!(
+            "the input does not meet the OSCAL {} constraint manifest: 1 failure",
+            crate::v1::OSCAL_RELEASE
+        )
+    );
+
+    let two = parse_error(corpus_file(
+        "invalid/constraints/oscal-control-prop-name.json",
+    ));
+    assert_eq!(two.entries().len(), 2);
+    assert_eq!(
+        two.message(),
+        format!(
+            "the input does not meet the OSCAL {} constraint manifest: 2 failures",
+            crate::v1::OSCAL_RELEASE
+        )
+    );
+}
+
+/// A constraint failure gives every entry, with no entry limit or incomplete
+/// marker.
+///
+/// spec: PRS-006, PRS-012
+#[test]
+fn many_constraint_failures_give_each_entry() {
+    let controls = (0..150)
+        .map(|number| {
+            format!(
+                r#"{{"id":"c{number}","title":"T","props":[{{"name":"zz-invalid","value":"x"}}],"parts":[{{"name":"statement"}}]}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let text = catalog(&format!(r#""controls":[{controls}]"#));
+    let tree = read(text.as_bytes()).expect("the synthetic catalog is JSON");
+    let manifest = constraint::vendored();
+    let failures = manifest.check(&constraint::Input::Document(&tree));
+    assert!(
+        failures.len() > 100,
+        "the fixture gives {} failures",
+        failures.len()
+    );
+
+    let error = parse_error(text.as_bytes());
+    assert_eq!(error.category(), Category::Parse);
+    assert!(error.limit().is_none());
+    assert!(!error.entries_incomplete());
+    assert_eq!(error.entries().len(), failures.len());
+    for (index, (entry, failure)) in error.entries().iter().zip(&failures).enumerate() {
+        let manifest_entry = manifest.entry(failure.entry);
+        assert_eq!(entry.id(), manifest_entry.id(), "entry {index}");
+        assert_eq!(
+            entry.location(),
+            failure.location.to_string().as_str(),
+            "entry {index}"
+        );
+        assert_eq!(
+            entry.departure(),
+            manifest_entry.departure(),
+            "entry {index}"
+        );
+        assert!(entry.message().contains(manifest_entry.id().unwrap()));
+    }
+    assert!(!is_valid(text.as_bytes()));
+}
+
 /// A parse has no input-size limit.
 ///
 /// spec: PRS-010.04
