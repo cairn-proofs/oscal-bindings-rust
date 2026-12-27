@@ -360,3 +360,172 @@ fn report_document_holds_the_input() {
     assert_eq!(canonical(encoded.as_bytes()), canonical(&bytes));
     assert_eq!(canonical(encoded.as_bytes()), canonical(expected));
 }
+
+/// Invalid UTF-8, duplicate keys, and lone surrogate escapes give the reader
+/// errors of the parse operation.
+///
+/// spec: PRS-031.08, PRS-001.03, PRS-020.01, PRS-020.02, PRS-023.01,
+/// PRS-023.02
+#[test]
+fn reader_failures_match_the_parse_operation() {
+    for name in [
+        "invalid-utf8.json",
+        "duplicate-key.json",
+        "duplicate-key-escaped.json",
+        "lone-high-surrogate.json",
+        "lone-low-surrogate.json",
+    ] {
+        let bytes = corpus_file(format!("invalid/{name}"));
+        let expected = parse_error(&bytes);
+        let error = parse_report(&bytes).expect_err("the reader rejects the input");
+        assert_eq!(error.category(), expected.category(), "{name}");
+        assert_eq!(error.message(), expected.message(), "{name}");
+        assert_eq!(error.entries(), expected.entries(), "{name}");
+        assert_eq!(error.version(), expected.version(), "{name}");
+        assert_eq!(error.category(), Category::Parse, "{name}");
+        assert!(error.entries().is_empty(), "{name}");
+        assert!(error.version().is_none(), "{name}");
+    }
+}
+
+/// A document with both a schema fault and a constraint failure gives the
+/// schema error of the parse operation.
+///
+/// spec: PRS-031.07
+#[test]
+fn schema_and_constraint_failures_give_schema_error() {
+    let bytes = corpus_file("invalid/schema-and-constraint-failure.json");
+    let expected = parse_error(&bytes);
+    assert_eq!(expected.entries().len(), 1);
+    assert!(expected.entries()[0].id().is_none());
+
+    for error in [
+        parse_report(&bytes).expect_err("the schema rejects the document"),
+        parse_report_catalog(&bytes).expect_err("the schema rejects the document"),
+    ] {
+        assert_eq!(error.category(), expected.category());
+        assert_eq!(error.message(), expected.message());
+        assert_eq!(error.entries(), expected.entries());
+        assert_eq!(error.version(), expected.version());
+    }
+}
+
+/// A reader error and a version-bearing error from a file keep the path and
+/// the properties of the parse-file error.
+///
+/// spec: PRS-031.08, PRS-031.09, PRS-002, ERR-012, PRS-027
+#[test]
+fn file_parse_errors_keep_path_entries_and_version() {
+    let directory = temp_dir("report-parse-error-properties");
+
+    let invalid = directory.join("invalid.json");
+    fs::write(&invalid, b"{").expect("the test file is written");
+    let expected = parse_file(&invalid).expect_err("the file is not JSON");
+    let error = parse_report_file(&invalid).expect_err("the file is not JSON");
+    assert_eq!(error.category(), Category::Parse);
+    assert_eq!(error.path(), Some(invalid.as_path()));
+    assert_eq!(error.message(), expected.message());
+    assert_eq!(error.entries(), expected.entries());
+    assert_eq!(error.version(), expected.version());
+    assert!(error.entries().is_empty());
+    assert!(error.version().is_none());
+
+    let version = directory.join("version.json");
+    let bytes = corpus_file("invalid/oscal-version-major-2.json");
+    fs::write(&version, &bytes).expect("the test file is written");
+    let expected = parse_file(&version).expect_err("the major version is another one");
+    let error = parse_report_file(&version).expect_err("the major version is another one");
+    assert_eq!(error.category(), expected.category());
+    assert_eq!(error.path(), Some(version.as_path()));
+    assert_eq!(error.message(), expected.message());
+    assert_eq!(error.entries(), expected.entries());
+    assert_eq!(error.version(), expected.version());
+    assert_eq!(
+        error.version().map(|version| version.declared()),
+        Some("2.0.0")
+    );
+
+    fs::remove_dir_all(&directory).expect("the test directory is removed");
+}
+
+/// A typed report mismatch carries the version property that the typed parse
+/// produced.
+///
+/// spec: PRS-031.11, PRS-027
+#[test]
+fn typed_mismatches_carry_the_version_property() {
+    let catalog = corpus_file("valid/catalog.json");
+    let profile = corpus_file("valid/profile.json");
+
+    macro_rules! check {
+        ($report:path, $parse:path, $input:expr) => {{
+            let error = $report($input).expect_err("the document has another type");
+            let expected = $parse($input).expect_err("the document has another type");
+            assert_eq!(error.category(), Category::DocumentTypeMismatch);
+            assert_eq!(error.version(), expected.version());
+            assert_eq!(
+                error.version().map(|version| version.declared()),
+                Some("1.2.2")
+            );
+            assert_eq!(
+                error.version().map(|version| version.active()),
+                Some("1.2.3")
+            );
+        }};
+    }
+
+    check!(
+        parse_report_assessment_plan,
+        parse_assessment_plan,
+        &catalog
+    );
+    check!(
+        parse_report_assessment_results,
+        parse_assessment_results,
+        &catalog
+    );
+    check!(parse_report_catalog, parse_catalog, &profile);
+    check!(
+        parse_report_component_definition,
+        parse_component_definition,
+        &catalog
+    );
+    check!(
+        parse_report_mapping_collection,
+        parse_mapping_collection,
+        &catalog
+    );
+    check!(
+        parse_report_plan_of_action_and_milestones,
+        parse_plan_of_action_and_milestones,
+        &catalog
+    );
+    check!(parse_report_profile, parse_profile, &catalog);
+    check!(
+        parse_report_system_security_plan,
+        parse_system_security_plan,
+        &catalog
+    );
+}
+
+/// A typed report form gives a type mismatch when a document of another type
+/// fails the constraint manifest.
+///
+/// spec: PRS-031.11
+#[test]
+fn typed_mismatch_takes_precedence_over_constraint_entries() {
+    let bytes = corpus_file("invalid/catalog-controls-without-statement.json");
+    let parse_error = parse_profile(&bytes).expect_err("the catalog fails the manifest");
+    assert_eq!(parse_error.category(), Category::Parse);
+    assert!(!parse_error.entries().is_empty());
+
+    let error = parse_report_profile(&bytes).expect_err("the catalog is not a profile");
+    assert_eq!(error.category(), Category::DocumentTypeMismatch);
+    assert!(error.is(Category::Parse));
+    assert_eq!(
+        error.message(),
+        "the document is not a profile: it is a catalog"
+    );
+    assert!(error.entries().is_empty());
+    assert_eq!(error.version(), parse_error.version());
+}
