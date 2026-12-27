@@ -35,7 +35,7 @@ const CURRENT_ENTRIES: [&str; 6] = [
 ];
 
 /// The operation entries of the traceability record.
-const PUBLIC_OPERATIONS: [&str; 22] = [
+const PUBLIC_OPERATIONS: [&str; 23] = [
     "oscal_bindings::v1::OSCAL_RELEASE",
     "oscal_bindings::v1::SPEC_VERSION",
     "oscal_bindings::v1::DocumentFacade",
@@ -55,6 +55,7 @@ const PUBLIC_OPERATIONS: [&str; 22] = [
     "oscal_bindings::v1::parse_plan_of_action_and_milestones",
     "oscal_bindings::v1::parse_profile",
     "oscal_bindings::v1::parse_system_security_plan",
+    "oscal_bindings::v1::is_valid",
     "oscal_bindings::v1::Document",
     "oscal_bindings::v1::serialize",
     "oscal_bindings::v1::serialize_bytes",
@@ -246,6 +247,7 @@ pub fn oscal_bindings::v1::parse_mapping_collection
 pub fn oscal_bindings::v1::parse_plan_of_action_and_milestones
 pub fn oscal_bindings::v1::parse_profile
 pub fn oscal_bindings::v1::parse_system_security_plan
+pub fn oscal_bindings::v1::is_valid
 pub trait oscal_bindings::v1::Document
 pub fn oscal_bindings::v1::serialize
 pub fn oscal_bindings::v1::serialize_bytes

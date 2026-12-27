@@ -17,14 +17,14 @@
 //!
 //! The adapter requires the parse to fail and compares the category, the
 //! entry count, the locations, the departures, and the version property with
-//! the expected members of the case. It also checks that the crate-private
-//! validity check rejects the same input.
+//! the expected members of the case. It also checks that the public validity
+//! check [`is_valid`] rejects the same input.
 
 use xtask::Archive;
 
 use super::input;
 use super::{Adapter, Case};
-use crate::v1::parse::{parse, valid};
+use crate::v1::parse::{is_valid, parse};
 
 /// The adapter of `parse`.
 pub(crate) const ADAPTER: Adapter = Adapter {
@@ -33,6 +33,7 @@ pub(crate) const ADAPTER: Adapter = Adapter {
         "expected-category",
         "expected-min-failures",
         "expected-max-failures",
+        "expected-constraints",
         "expected-locations",
         "expected-departures",
         "expected-version-property",
@@ -47,7 +48,7 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
         Ok(_) => return Err(format!("{}: the parse succeeds", case.id)),
         Err(error) => error,
     };
-    if valid(bytes) {
+    if is_valid(bytes) {
         return Err(format!("{}: the validity check accepts the input", case.id));
     }
 
@@ -74,6 +75,44 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
         }
     }
 
+    let (constraint_entries, schema_entries): (Vec<_>, Vec<_>) = error
+        .entries()
+        .iter()
+        .partition(|entry| entry.id().is_some());
+
+    if has(case, "expected-constraints") {
+        if error.limit().is_none() {
+            let mut actual = constraint_entries
+                .iter()
+                .map(|entry| {
+                    (
+                        entry.id().expect("a constraint entry has an id"),
+                        entry.location(),
+                        entry.departure(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let mut expected = input::constraints(case, "expected-constraints")?;
+            actual.sort_unstable();
+            expected.sort_unstable();
+            if actual != expected {
+                return Err(format!(
+                    "{}: constraints {actual:?} differ from {expected:?}",
+                    case.id
+                ));
+            }
+        }
+    } else if let Some(entry) = constraint_entries
+        .iter()
+        .find(|entry| entry.departure().is_some())
+    {
+        return Err(format!(
+            "{}: the constraint entry at {} has a departure",
+            case.id,
+            entry.location()
+        ));
+    }
+
     if has(case, "expected-locations") {
         let mut actual = error
             .entries()
@@ -91,8 +130,7 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
         }
     }
 
-    let mut actual_departures = error
-        .entries()
+    let mut actual_departures = schema_entries
         .iter()
         .filter_map(|entry| {
             entry

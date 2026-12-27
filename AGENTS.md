@@ -123,11 +123,11 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 
 | Path | Role |
 |---|---|
-| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations and the serialize operations. |
+| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the validity check `is_valid`, and the serialize operations. |
 | `src/v1/facade.rs` | `DocumentFacade`, `DocumentBody`, `AssessmentPeriod`, the common accessors and the assessment-period walk. |
 | `src/v1/facade/tests.rs` | The scenario tests and the synthetic-document tests of the facade and the assessment period. |
-| `src/v1/parse.rs` | `parse`, `parse_file`, the eight typed parsers, and the parse pipeline. |
-| `src/v1/parse/tests.rs` | The scenario tests, the corpus tests and the 50 MiB test of the parse operations. |
+| `src/v1/parse.rs` | `parse`, `is_valid`, `parse_file`, the eight typed parsers, and the parse pipeline. |
+| `src/v1/parse/tests.rs` | The scenario tests, the corpus tests, the validity check tests and the 50 MiB test of the parse operations. |
 | `src/v1/serialize.rs` | The sealed `Document` trait, `serialize` and `serialize_bytes`. |
 | `src/v1/serialize/tests.rs` | The canonical-form, key-order, null and output-path tests of serialization. |
 | `src/v1/error.rs` | `Category`, `Error`, `Entry`, `Version`. Only crate code builds them. |

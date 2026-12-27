@@ -65,6 +65,13 @@ impl Manifest {
     }
 
     /// Returns each entry in manifest order.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the tests read each entry of the vendored manifest"
+        )
+    )]
     pub(crate) fn entries(&self) -> &[Entry] {
         &self.entries
     }
@@ -82,6 +89,13 @@ impl Manifest {
     /// gives the nodes of the element context queries of its type. An element
     /// of a `single-or-many` type gives the nodes of each item, because the
     /// queries start with `$[0]` and apply to one item (CNS-023).
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "element validation of #19 evaluates the element context queries"
+        )
+    )]
     pub(crate) fn context_nodes<'a>(&self, position: usize, input: &Input<'a>) -> Vec<Node<'a>> {
         nodes::context_nodes(&self.entries[position], input)
     }
@@ -149,6 +163,13 @@ impl Entry {
     }
 
     /// Tells whether the entry gives reportable failures.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the tests of the vendored manifest count the non-reportable entries"
+        )
+    )]
     pub(crate) fn reportable(&self) -> bool {
         self.reportable
     }
@@ -184,6 +205,21 @@ pub(crate) enum Kind {
     IndexHasKey,
     /// A query that each target node must satisfy.
     Expect,
+}
+
+impl Kind {
+    /// Returns the name of the kind in the manifest.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Kind::AllowedValues => "allowed-values",
+            Kind::Matches => "matches",
+            Kind::HasCardinality => "has-cardinality",
+            Kind::IsUnique => "is-unique",
+            Kind::Index => "index",
+            Kind::IndexHasKey => "index-has-key",
+            Kind::Expect => "expect",
+        }
+    }
 }
 
 /// The members of one kind of entry.
@@ -260,6 +296,13 @@ pub(crate) enum Input<'a> {
     /// A complete OSCAL document.
     Document(&'a Value),
     /// A standalone element of type `type_name`.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "element validation of #19 checks a standalone element"
+        )
+    )]
     Element {
         /// The element type name of `names.json`.
         type_name: &'a str,

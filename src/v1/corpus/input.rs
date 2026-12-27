@@ -142,6 +142,70 @@ pub(crate) fn departures<'a>(
         .collect()
 }
 
+/// The `id`, location and optional departure of one expected constraint
+/// failure.
+pub(crate) type ConstraintExpectation<'a> = (&'a str, &'a str, Option<&'a str>);
+
+/// Returns the `(id, location, departure)` triples of the array member `name`.
+///
+/// An absent member gives an empty vector. A malformed member is an error
+/// that names the member. The `departure` of an item is optional, but when
+/// the item has one, it must be a string.
+pub(crate) fn constraints<'a>(
+    case: &Case<'a>,
+    name: &str,
+) -> Result<Vec<ConstraintExpectation<'a>>, String> {
+    let Some(value) = value(case, name) else {
+        return Ok(Vec::new());
+    };
+    let Value::Array(items) = value else {
+        return Err(format!("{}: {name} is not an array", case.id));
+    };
+    items
+        .iter()
+        .map(|item| {
+            let Value::Object(members) = item else {
+                return Err(format!("{}: {name} has a non-object item", case.id));
+            };
+            let member = |member_name: &str| {
+                members
+                    .iter()
+                    .find(|(member, _)| member == member_name)
+                    .map(|(_, value)| value)
+            };
+            let id = match member("id") {
+                Some(Value::String(text)) => text.as_str(),
+                _ => {
+                    return Err(format!(
+                        "{}: {name} has an item without a string id",
+                        case.id
+                    ));
+                }
+            };
+            let location = match member("location") {
+                Some(Value::String(text)) => text.as_str(),
+                _ => {
+                    return Err(format!(
+                        "{}: {name} has an item without a string location",
+                        case.id
+                    ));
+                }
+            };
+            let departure = match member("departure") {
+                None => None,
+                Some(Value::String(text)) => Some(text.as_str()),
+                Some(_) => {
+                    return Err(format!(
+                        "{}: {name} has an item with a non-string departure",
+                        case.id
+                    ));
+                }
+            };
+            Ok((id, location, departure))
+        })
+        .collect()
+}
+
 /// Returns the expected version property of the case.
 ///
 /// `null` gives `None`. An object gives its `declared` and `release` strings.

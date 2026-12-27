@@ -13,7 +13,7 @@ the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://git
 > [!IMPORTANT]
 > **Early development.** The public API holds the version constants, the error model, the generated typed
 > model of OSCAL 1.2.3, the document facade, the assessment period, the parse operations, and the serialize
-> operations. It has no operation to validate an OSCAL document yet, and the crate is not on crates.io. The API
+> operations. It does not validate a standalone element yet, and the crate is not on crates.io. The API
 > can change without notice.
 
 ## What works today
@@ -30,9 +30,11 @@ The public API, in the module `oscal_bindings::v1`, is:
   the canonical names of GEN-005 and GEN-006. `cargo xtask gen` writes the model from the manifest and the schema of
   the pinned archive, and `cargo xtask gen --check` compares the committed files with the output. The parse operations
   return these types, and the serialize operations accept them.
-- **Parse and serialize.** `parse` reads OSCAL JSON text or bytes, `parse_file` reads a file, and the eight typed
-  parsers return one document wrapper each. `serialize` writes compact OSCAL JSON text, and `serialize_bytes`
-  writes the same JSON as bytes. The sealed `Document` trait covers `OscalDocument` and the eight wrappers.
+- **Parse and serialize.** `parse` reads OSCAL JSON text or bytes, checks the schema and the constraint manifest,
+  and decodes one document. `parse_file` reads a file, and the eight typed parsers return one document wrapper
+  each. `is_valid` returns whether an input parses, and returns false for each parse error. `serialize` writes
+  compact OSCAL JSON text, and `serialize_bytes` writes the same JSON as bytes. The sealed `Document` trait covers
+  `OscalDocument` and the eight wrappers.
 - **Document facade.** `DocumentFacade` wraps an `OscalDocument` or one of the eight document wrappers. Its
   accessors give the wrapper, body, metadata, OSCAL version, and body `uuid`. `DocumentFacade::parse` and
   `DocumentFacade::parse_file` have the same behavior as `parse` and `parse_file`. `assessment_period` reads the
@@ -49,9 +51,8 @@ The crate-private implementation includes:
 
 The [conformance report](docs/conformance.md) gives the status of each requirement. The badge above states the same
 result in one line. The corpus has 632 cases. Adapters run the `round-trip`, `parse`, `parse-typed`, `parse-file`,
-`assessment-period`, and `facade` cases. The `parse` cases with expected constraints wait for the constraint
-manifest, and the other operations wait for their issues. The badge states the expected failures,
-"521 expected failures", for the cases that do not run. [`conformance/expected-failures.txt`](conformance/expected-failures.txt)
+`assessment-period`, and `facade` cases. The other operations wait for their issues. The badge states the expected
+failures, "281 expected failures", for the cases that do not run. [`conformance/expected-failures.txt`](conformance/expected-failures.txt)
 lists each case with its reason.
 
 ## Installation

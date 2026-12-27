@@ -17,7 +17,8 @@
 //!
 //! The crate exposes one module per OSCAL major version. The module [`v1`] holds
 //! the version constants, the error model, the typed model, and the public
-//! parse and serialize operations of the first OSCAL major version.
+//! parse, validity-check and serialize operations of the first OSCAL major
+//! version.
 
 #![forbid(unsafe_code)]
 
