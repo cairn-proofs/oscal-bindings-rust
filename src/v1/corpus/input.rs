@@ -39,6 +39,9 @@ use crate::v1::parse::{
 };
 use crate::v1::{Category, Document, Entry, Error, OSCAL_RELEASE, Report, serialize_bytes};
 
+/// The serialized document and entries of a successful report operation.
+type ReportResult = Result<(Vec<u8>, Vec<Entry>), Error>;
+
 /// The category names of the corpus and their error categories.
 ///
 /// `limit-exceeded` is not a category of the corpus list, so it has no entry.
@@ -350,10 +353,7 @@ pub(crate) fn typed(key: &str, text: &str) -> Result<Result<Vec<u8>, Error>, Str
 /// An unknown key is an adapter error. A report failure stays in the inner
 /// result, so the caller can inspect its category. A report that holds a
 /// document gives the serialized bytes and the constraint entries.
-pub(crate) fn typed_report(
-    key: &str,
-    text: &str,
-) -> Result<Result<(Vec<u8>, Vec<Entry>), Error>, String> {
+pub(crate) fn typed_report(key: &str, text: &str) -> Result<ReportResult, String> {
     let result = match key {
         "assessment-plan" => parse_report_assessment_plan(text).map(report_parts),
         "assessment-results" => parse_report_assessment_results(text).map(report_parts),
@@ -371,7 +371,7 @@ pub(crate) fn typed_report(
 }
 
 /// Splits a report into the serialized document and the entries.
-fn report_parts<D: Document>(report: Report<D>) -> (Vec<u8>, Vec<Entry>) {
+pub(crate) fn report_parts<D: Document>(report: Report<D>) -> (Vec<u8>, Vec<Entry>) {
     let (document, entries) = report.into_parts();
     (serialize_bytes(&document), entries)
 }
@@ -386,7 +386,7 @@ fn report_parts<D: Document>(report: Report<D>) -> (Vec<u8>, Vec<Entry>) {
 pub(crate) fn check_report(
     case: &Case<'_>,
     archive: &Archive,
-    result: Result<(Vec<u8>, Vec<Entry>), Error>,
+    result: ReportResult,
 ) -> Result<(), String> {
     if case.expected.contains(&"expected-category") {
         return match result {
@@ -398,24 +398,17 @@ pub(crate) fn check_report(
     let (bytes, entries) =
         result.map_err(|error| format!("{}: the report form fails: {error}", case.id))?;
 
-    if let Some(entry) = entries.iter().find(|entry| entry.id().is_none()) {
-        return Err(format!(
-            "{}: the entry at {} has no id",
-            case.id,
-            entry.location()
-        ));
+    let mut actual = Vec::with_capacity(entries.len());
+    for entry in &entries {
+        let Some(id) = entry.id() else {
+            return Err(format!(
+                "{}: the entry at {} has no id",
+                case.id,
+                entry.location()
+            ));
+        };
+        actual.push((id, entry.location(), entry.departure()));
     }
-
-    let mut actual = entries
-        .iter()
-        .map(|entry| {
-            (
-                entry.id().expect("a constraint entry has an id"),
-                entry.location(),
-                entry.departure(),
-            )
-        })
-        .collect::<Vec<_>>();
     let mut expected = constraints(case, "expected-constraints")?;
     actual.sort_unstable();
     expected.sort_unstable();

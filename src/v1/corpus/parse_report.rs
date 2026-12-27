@@ -23,7 +23,7 @@ use xtask::Archive;
 
 use super::input;
 use super::{Adapter, Case};
-use crate::v1::{parse_report, serialize_bytes};
+use crate::v1::parse_report;
 
 /// The adapter of `parse-report`.
 pub(crate) const ADAPTER: Adapter = Adapter {
@@ -44,9 +44,6 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
             ));
         }
     };
-    let result = result.map(|report| {
-        let (document, entries) = report.into_parts();
-        (serialize_bytes(&document), entries)
-    });
+    let result = result.map(input::report_parts);
     input::check_report(case, archive, result)
 }
