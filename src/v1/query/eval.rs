@@ -25,11 +25,13 @@ use crate::v1::json::{Location, Step, Value};
 
 /// Selects the nodes of `segments` in `root`.
 pub(super) fn select<'a>(root: &'a Value, segments: &[Segment]) -> Vec<Node<'a>> {
-    let start = [Node {
-        location: Location::root(),
-        value: root,
-    }];
-    apply_segments(segments, &start)
+    apply_segments(
+        segments,
+        vec![Node {
+            location: Location::root(),
+            value: root,
+        }],
+    )
 }
 
 /// Selects the nodes of `segments` on an array that holds only `node`.
@@ -51,7 +53,7 @@ pub(super) fn select_in<'a>(node: &Node<'a>, segments: &[Segment]) -> Vec<Node<'
             walk(&mut nodes, node.value, &mut location, selectors);
         }
     }
-    apply_segments(rest, &nodes)
+    apply_segments(rest, nodes)
 }
 
 /// Evaluates `queries` on `root`, sorts the locations once and removes
@@ -81,13 +83,12 @@ fn sort_unique(mut nodes: Vec<Node<'_>>) -> Vec<Node<'_>> {
     nodes
 }
 
-/// Applies `segments` to the start nodes `start`.
+/// Applies `segments` to `nodes` in order.
 ///
 /// `select` starts with the root node, and `select_in` starts with the nodes
 /// that its first segment selects in the virtual array. Each later segment
 /// applies to the result of the segment before it.
-fn apply_segments<'a>(segments: &[Segment], start: &[Node<'a>]) -> Vec<Node<'a>> {
-    let mut nodes = start.to_vec();
+fn apply_segments<'a>(segments: &[Segment], mut nodes: Vec<Node<'a>>) -> Vec<Node<'a>> {
     for segment in segments {
         nodes = match segment {
             Segment::Child(selectors) => child_nodes(&nodes, selectors),

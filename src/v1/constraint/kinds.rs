@@ -21,7 +21,7 @@
 //! index name, because they share one index. `check` concatenates the lists in
 //! manifest order, so a failure keeps its entry by position.
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 use super::key::{Key, keys};
 use super::nodes::{context_nodes, merge_unique};
@@ -184,17 +184,15 @@ fn is_unique<'a>(
     let mut failing = Vec::new();
     for context in context_nodes(entry, input) {
         let targets = select_union_in(&entry.target, &context);
-        let mut least: HashMap<Key<'a>, Location<'a>> = HashMap::new();
-        for target in &targets {
-            for key in keys(key_fields, target) {
-                least.entry(key).or_insert_with(|| target.location.clone());
-            }
-        }
+        let mut seen: HashSet<Key<'a>> = HashSet::new();
         let mut next = Vec::new();
         for target in targets {
-            let fails = keys(key_fields, &target)
-                .iter()
-                .any(|key| least.get(key) != Some(&target.location));
+            let mut fails = false;
+            for key in keys(key_fields, &target) {
+                if !seen.insert(key) {
+                    fails = true;
+                }
+            }
             if fails {
                 next.push(target);
             }
@@ -244,8 +242,8 @@ fn indexes<'a>(manifest: &Manifest, input: &Input<'a>, failures: &mut [Vec<Failu
 /// Builds the index `name` and checks its members and references.
 ///
 /// A node is a member once, and the earliest entry in manifest order owns it.
-/// The owner gives the key fields of the member. The least location of a key
-/// keeps the key, and each other member with that key fails. A partial index
+/// The owner gives the key fields of the member. The first member of a key
+/// keeps the key, and each later member with that key fails. A partial index
 /// gives no reference failure (CNS-014, CNS-015).
 fn index<'a>(
     manifest: &Manifest,
@@ -277,22 +275,17 @@ fn index<'a>(
     members.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
     members.dedup_by(|left, right| left.0 == right.0);
 
-    let mut least: HashMap<Key<'a>, Location<'a>> = HashMap::new();
+    let mut index_keys: HashSet<Key<'a>> = HashSet::new();
     for (location, position, node) in &members {
         let Rule::Index { key_fields, .. } = &manifest.entries[*position].rule else {
             continue;
         };
+        let mut fails = false;
         for key in keys(key_fields, node) {
-            least.entry(key).or_insert_with(|| location.clone());
+            if !index_keys.insert(key) {
+                fails = true;
+            }
         }
-    }
-    for (location, position, node) in &members {
-        let Rule::Index { key_fields, .. } = &manifest.entries[*position].rule else {
-            continue;
-        };
-        let fails = keys(key_fields, node)
-            .iter()
-            .any(|key| least.get(key) != Some(location));
         if fails {
             failures[*position].push(Failure {
                 entry: *position,
@@ -314,7 +307,7 @@ fn index<'a>(
         }
         for target in target_nodes(entry, input) {
             for key in keys(key_fields, &target) {
-                if !least.contains_key(&key) {
+                if !index_keys.contains(&key) {
                     failures[position].push(Failure {
                         entry: position,
                         location: target.location.clone(),

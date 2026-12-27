@@ -46,10 +46,9 @@ pub(super) fn keys<'a>(fields: &[KeyField], target: &Node<'a>) -> Vec<Key<'a>> {
                 Value::String(text) => Some(text.as_str()),
                 _ => None,
             };
-            values.push(match (&field.prefix, text) {
-                (Some(prefix), Some(text)) => text.strip_prefix(prefix.as_str()),
-                (Some(_), None) => None,
-                (None, text) => text,
+            values.push(match field.prefix.as_deref() {
+                Some(prefix) => text.and_then(|text| text.strip_prefix(prefix)),
+                None => text,
             });
         }
         if values.is_empty() {
@@ -65,13 +64,7 @@ pub(super) fn keys<'a>(fields: &[KeyField], target: &Node<'a>) -> Vec<Key<'a>> {
         }
         product = next;
     }
-    product.retain(|key| key.iter().any(Option::is_some));
     let mut seen: HashSet<Key<'a>> = HashSet::new();
-    let mut unique = Vec::with_capacity(product.len());
-    for key in product {
-        if seen.insert(key.clone()) {
-            unique.push(key);
-        }
-    }
-    unique
+    product.retain(|key| key.iter().any(Option::is_some) && seen.insert(key.clone()));
+    product
 }
