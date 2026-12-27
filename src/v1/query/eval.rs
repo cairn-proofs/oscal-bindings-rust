@@ -25,7 +25,35 @@ use crate::v1::json::{Location, Step, Value};
 
 /// Selects the nodes of `segments` in `root`.
 pub(super) fn select<'a>(root: &'a Value, segments: &[Segment]) -> Vec<Node<'a>> {
-    apply_segments(segments, root)
+    apply_segments(
+        segments,
+        vec![Node {
+            location: Location::root(),
+            value: root,
+        }],
+    )
+}
+
+/// Selects the nodes of `segments` on an array that holds only `node`.
+///
+/// The array is virtual, so no value is copied. The first segment sees the
+/// array and its one item `node.value`. Each result location is the location of
+/// `node` followed by the steps below it. A query with no segment selects the
+/// virtual array itself, which is not a node of the input, so it gives nothing.
+pub(super) fn select_in<'a>(node: &Node<'a>, segments: &[Segment]) -> Vec<Node<'a>> {
+    let Some((first, rest)) = segments.split_first() else {
+        return Vec::new();
+    };
+    let mut nodes = Vec::new();
+    match first {
+        Segment::Child(selectors) => apply_virtual_selectors(&mut nodes, node, selectors),
+        Segment::Descendant(selectors) => {
+            apply_virtual_selectors(&mut nodes, node, selectors);
+            let mut location = node.location.clone();
+            walk(&mut nodes, node.value, &mut location, selectors);
+        }
+    }
+    apply_segments(rest, nodes)
 }
 
 /// Evaluates `queries` on `root`, sorts the locations once and removes
@@ -35,17 +63,32 @@ pub(super) fn select_union<'a>(queries: &[Query], root: &'a Value) -> Vec<Node<'
     for query in queries {
         nodes.extend(query.select(root));
     }
+    sort_unique(nodes)
+}
+
+/// Evaluates `queries` on an array that holds only `node`, sorts the locations
+/// once and removes duplicates.
+pub(super) fn select_union_in<'a>(queries: &[Query], node: &Node<'a>) -> Vec<Node<'a>> {
+    let mut nodes = Vec::new();
+    for query in queries {
+        nodes.extend(query.select_in(node));
+    }
+    sort_unique(nodes)
+}
+
+/// Sorts `nodes` by location and keeps the first node of each location.
+fn sort_unique(mut nodes: Vec<Node<'_>>) -> Vec<Node<'_>> {
     nodes.sort_unstable_by(|left, right| left.location.cmp(&right.location));
     nodes.dedup_by(|left, right| left.location.eq(&right.location));
     nodes
 }
 
-/// Applies `segments` to the root of `root`.
-fn apply_segments<'a>(segments: &[Segment], root: &'a Value) -> Vec<Node<'a>> {
-    let mut nodes = vec![Node {
-        location: Location::root(),
-        value: root,
-    }];
+/// Applies `segments` to `nodes` in order.
+///
+/// `select` starts with the root node, and `select_in` starts with the nodes
+/// that its first segment selects in the virtual array. Each later segment
+/// applies to the result of the segment before it.
+fn apply_segments<'a>(segments: &[Segment], mut nodes: Vec<Node<'a>>) -> Vec<Node<'a>> {
     for segment in segments {
         nodes = match segment {
             Segment::Child(selectors) => child_nodes(&nodes, selectors),
@@ -155,6 +198,36 @@ fn apply_selectors<'a>(
     }
 }
 
+/// Applies each selector of one segment to the virtual array that holds only
+/// `node`.
+///
+/// A name selects nothing, because the virtual array has no member. The
+/// wildcard and the indexes 0 and -1 select the node. A filter tests the node
+/// itself, because it is the one item of the array. Each other index selects
+/// nothing.
+fn apply_virtual_selectors<'a>(
+    result: &mut Vec<Node<'a>>,
+    node: &Node<'a>,
+    selectors: &[Selector],
+) {
+    for selector in selectors {
+        match selector {
+            Selector::Name(_) => {}
+            Selector::Wildcard => result.push(node.clone()),
+            Selector::Index(index) => {
+                if *index == 0 || *index == -1 {
+                    result.push(node.clone());
+                }
+            }
+            Selector::Filter(expression) => {
+                if eval_expr(expression, node.value) {
+                    result.push(node.clone());
+                }
+            }
+        }
+    }
+}
+
 /// Adds the node at `step` below `base` to `result`.
 fn push_node<'a>(
     result: &mut Vec<Node<'a>>,
@@ -162,9 +235,10 @@ fn push_node<'a>(
     step: Step<'a>,
     value: &'a Value,
 ) {
-    let mut location = base.clone();
-    location.push(step);
-    result.push(Node { location, value });
+    result.push(Node {
+        location: base.with_step(step),
+        value,
+    });
 }
 
 /// Returns the first member with `name` and its key as the tree stores it.
@@ -213,7 +287,7 @@ fn eval_expr(expression: &Expr, current: &Value) -> bool {
         Expr::Or(terms) => terms.iter().any(|term| eval_expr(term, current)),
         Expr::And(terms) => terms.iter().all(|term| eval_expr(term, current)),
         Expr::Not(inner) => !eval_expr(inner, current),
-        Expr::Exists(segments) => !apply_segments(segments, current).is_empty(),
+        Expr::Exists(segments) => !select(current, segments).is_empty(),
         Expr::ExistsSingular(steps) => singular_value(current, steps).is_some(),
         Expr::Equal(left, right) => equal(left, right, current),
         Expr::Match(steps, pattern) => {

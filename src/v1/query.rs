@@ -27,6 +27,11 @@
 //! Each selected [`Node`] holds the value and its RFC 9535 Normalized Path.
 //! [`select_union`] evaluates several queries, gives each node once and returns
 //! the nodes in the order of their locations.
+//!
+//! [`Query::select_in`] evaluates a query on an array that holds one node of
+//! the input, and [`select_union_in`] does the same for several queries. The
+//! constraint check uses them for its context and target queries, whose paths
+//! start with `$[0]` (CNS-007, CNS-024).
 
 use crate::v1::json::{Location, Value};
 use crate::v1::pattern::Pattern;
@@ -72,6 +77,17 @@ impl Query {
     pub(crate) fn select<'a>(&self, root: &'a Value) -> Vec<Node<'a>> {
         eval::select(root, &self.segments)
     }
+
+    /// Selects the nodes of this query on an array that holds only `node`.
+    ///
+    /// The array is virtual. The first segment sees one item, which is
+    /// `node.value`, and each selected node keeps the location of `node`
+    /// followed by its path in that item. The result has no node for a query
+    /// with no segment, because the virtual array is not a node of the input.
+    /// Each location borrows the member names of the tree of `node`.
+    pub(crate) fn select_in<'a>(&self, node: &Node<'a>) -> Vec<Node<'a>> {
+        eval::select_in(node, &self.segments)
+    }
 }
 
 /// Evaluates `queries` on `root` and returns each selected node once.
@@ -80,6 +96,16 @@ impl Query {
 /// locations. The result does not depend on the order of `queries`.
 pub(crate) fn select_union<'a>(queries: &[Query], root: &'a Value) -> Vec<Node<'a>> {
     eval::select_union(queries, root)
+}
+
+/// Evaluates `queries` on an array that holds only `node` and returns each
+/// selected node once.
+///
+/// The function sorts the locations of all selections once and removes equal
+/// locations, as [`select_union`] does. Each location starts with the location
+/// of `node`.
+pub(crate) fn select_union_in<'a>(queries: &[Query], node: &Node<'a>) -> Vec<Node<'a>> {
+    eval::select_union_in(queries, node)
 }
 
 /// One node that a query selects.

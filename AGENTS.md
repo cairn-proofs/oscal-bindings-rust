@@ -141,8 +141,10 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/codec/tests.rs` | The behavior tests, the scenario-vector tests and the corpus round trip of the codec. |
 | `src/v1/pattern.rs`, `pattern/translate.rs` | The pattern translator, the compiled pattern and the cache of `docs/regex.md`. |
 | `src/v1/pattern/tests.rs` | The PRS-007 scenario-vector tests and the archive tests of the patterns. |
-| `src/v1/query.rs`, `query/parse.rs`, `query/eval.rs` | The RFC 9535 query engine of the manifest queries: the parser, the evaluation, the nodes with their locations and the union. |
+| `src/v1/query.rs`, `query/parse.rs`, `query/eval.rs` | The RFC 9535 query engine of the manifest queries: the parser, the evaluation, the nodes with their locations and the union, and the queries on an array that holds one node. |
 | `src/v1/query/tests.rs` | The RFC 9535 cases, the union and order tests, the archive tests of the manifest queries, and the ignored benchmark. |
+| `src/v1/constraint.rs`, `constraint/load.rs`, `constraint/nodes.rs`, `constraint/key.rs`, `constraint/kinds.rs` | The constraint check of the seven kinds: the load of the vendored manifest, the context and target nodes, the keys, the kinds and the failures by entry position. |
+| `src/v1/constraint/tests.rs` | The CNS scenario tests, the corpus tests of the constraint cases and the valid documents, and the ignored benchmark. |
 | `src/v1/datatype.rs`, `datatype/datetime.rs`, `datatype/uri.rs`, `datatype/base64.rs` | The datatype checks of PRS-016 to PRS-019, PRS-028 and PRS-033, the datetime type of PRS-008 and the RFC 3986 parser. |
 | `src/v1/datatype/tests.rs` | The scenario-vector tests and the archive tests of the datatype checks. |
 | `src/v1/schema.rs`, `schema/compile.rs`, `schema/check.rs`, `schema/departure.rs`, `schema/number.rs` | The schema check of PRS-004, PRS-013, PRS-014, PRS-021, PRS-022, PRS-030 and PRS-032, the departure index and the number keywords. |

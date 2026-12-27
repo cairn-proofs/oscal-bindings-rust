@@ -5,3 +5,6 @@
 /target/
 
 **/.kiro/workflow-output
+
+.worktrees
+.kiro/settings/lsp.json
