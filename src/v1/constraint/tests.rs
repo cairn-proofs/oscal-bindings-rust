@@ -1164,3 +1164,102 @@ fn check_time_grows_linearly() {
         "the time for each byte of the nested input at 50 MiB is {nested_ratio:.2} times the time at 10 MiB"
     );
 }
+
+/// CNS-015: an index-has-key entry with no index entry has an empty index.
+#[test]
+fn index_has_key_with_no_index_entry_gives_a_failure_for_each_missing_key() {
+    let reference = reference_entry(
+        "reference",
+        "$['refs'][*]",
+        "$[0]",
+        "absent",
+        "$[0][*]",
+        None,
+    );
+    let manifest = synthetic(&[&reference]);
+    let value = document(r#"{"refs":[["x","y","x"]]}"#);
+    assert_eq!(
+        failures(&manifest, &Input::Document(&value)),
+        vec![
+            pair("reference", "$['refs'][0]"),
+            pair("reference", "$['refs'][0]"),
+        ]
+    );
+}
+
+/// Decision 3: a non-reportable index-has-key entry gives no failure.
+#[test]
+fn non_reportable_index_has_key_gives_no_failure() {
+    let reference = r#"{"id":"reference","kind":"index-has-key","reportable":false,"context":{"document":["$['refs'][*]"],"elements":{}},"target":["$[0]"],"index-name":"absent","key-fields":[{"target":["$[0]"]}],"partial":false}"#;
+    let manifest = synthetic(&[reference]);
+    let value = document(r#"{"refs":["x"]}"#);
+    assert!(failures(&manifest, &Input::Document(&value)).is_empty());
+}
+
+/// CNS-014: two index entries with one name build one index.
+#[test]
+fn index_entries_with_one_name_build_one_index() {
+    let first = index_entry(
+        "first",
+        "$['a'][*]",
+        "$[0]",
+        "shared",
+        "$[0]['uuid']",
+        false,
+    );
+    let second = index_entry(
+        "second",
+        "$['b'][*]",
+        "$[0]",
+        "shared",
+        "$[0]['uuid']",
+        false,
+    );
+    let reference = reference_entry("reference", "$['refs'][*]", "$[0]", "shared", "$[0]", None);
+    let manifest = synthetic(&[&first, &second, &reference]);
+    let value = document(r#"{"a":[{"uuid":"x"}],"b":[{"uuid":"x"}],"refs":["x","y"]}"#);
+    assert_eq!(
+        failures(&manifest, &Input::Document(&value)),
+        vec![
+            pair("second", "$['b'][0]"),
+            pair("reference", "$['refs'][1]"),
+        ]
+    );
+}
+
+/// CNS-014: the earliest index entry owns a node that two entries select.
+#[test]
+fn the_earliest_index_entry_owns_a_node_that_two_entries_select() {
+    let first = index_entry("first", "$['a'][*]", "$[0]", "shared", "$[0]['k1']", false);
+    let second = index_entry("second", "$", "$[0]['a'][*]", "shared", "$[0]['k2']", false);
+    let reference = reference_entry("reference", "$['refs'][*]", "$[0]", "shared", "$[0]", None);
+    let manifest = synthetic(&[&first, &second, &reference]);
+    let value = document(r#"{"a":[{"k1":"x","k2":"y"}],"refs":["y"]}"#);
+    assert_eq!(
+        failures(&manifest, &Input::Document(&value)),
+        vec![pair("reference", "$['refs'][0]")]
+    );
+}
+
+/// CNS-023: a single-or-many element with one item uses the element path.
+#[test]
+fn single_or_many_element_with_one_item_uses_the_element() {
+    let entry = r#"{"id":"e","kind":"matches","reportable":true,"context":{"document":[],"elements":{"mapping-collection-mappings":["$[0]['props'][*]"]}},"target":["$[0]['name']"],"pattern":"x"}"#;
+    let manifest = synthetic(&[entry]);
+    let value = document(r#"{"props":[{"name":"a"}]}"#);
+    let input = Input::Element {
+        type_name: "mapping-collection-mappings",
+        value: &value,
+        items: true,
+    };
+    let locations: Vec<String> = manifest
+        .context_nodes(0, &input)
+        .iter()
+        .map(|node| node.location.to_string())
+        .collect();
+    assert_eq!(locations, vec!["$[0]['props'][0]"]);
+    assert_eq!(
+        failures(&manifest, &input),
+        vec![pair("e", "$[0]['props'][0]['name']")]
+    );
+}
