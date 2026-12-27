@@ -56,11 +56,31 @@ pub(crate) const CATEGORIES: [(&str, Category); 10] = [
 /// is absent.
 pub(crate) fn value<'a>(case: &Case<'a>, name: &str) -> Option<&'a Value> {
     match case.value {
-        Value::Object(members) => members
-            .iter()
-            .find(|(member, _)| member == name)
-            .map(|(_, value)| value),
+        Value::Object(members) => member_value(members, name),
         _ => None,
+    }
+}
+
+/// Returns the value of `name` in an object, or `None` when it is absent.
+fn member_value<'a>(members: &'a [(String, Value)], name: &str) -> Option<&'a Value> {
+    members
+        .iter()
+        .find(|(member, _)| member == name)
+        .map(|(_, value)| value)
+}
+
+/// Returns the string `member_name` of one item of the array member `name`.
+fn required_item_string<'a>(
+    members: &'a [(String, Value)],
+    case_id: &str,
+    name: &str,
+    member_name: &str,
+) -> Result<&'a str, String> {
+    match member_value(members, member_name) {
+        Some(Value::String(text)) => Ok(text),
+        _ => Err(format!(
+            "{case_id}: {name} has an item without a string {member_name}"
+        )),
     }
 }
 
@@ -124,20 +144,9 @@ pub(crate) fn departures<'a>(
             let Value::Object(members) = item else {
                 return Err(format!("{}: {name} has a non-object item", case.id));
             };
-            let member = |member_name: &str| -> Result<&'a str, String> {
-                match members
-                    .iter()
-                    .find(|(member, _)| member == member_name)
-                    .map(|(_, value)| value)
-                {
-                    Some(Value::String(text)) => Ok(text),
-                    _ => Err(format!(
-                        "{}: {name} has an item without a string {member_name}",
-                        case.id
-                    )),
-                }
-            };
-            Ok((member("location")?, member("departure")?))
+            let location = required_item_string(members, case.id, name, "location")?;
+            let departure = required_item_string(members, case.id, name, "departure")?;
+            Ok((location, departure))
         })
         .collect()
 }
@@ -167,31 +176,9 @@ pub(crate) fn constraints<'a>(
             let Value::Object(members) = item else {
                 return Err(format!("{}: {name} has a non-object item", case.id));
             };
-            let member = |member_name: &str| {
-                members
-                    .iter()
-                    .find(|(member, _)| member == member_name)
-                    .map(|(_, value)| value)
-            };
-            let id = match member("id") {
-                Some(Value::String(text)) => text.as_str(),
-                _ => {
-                    return Err(format!(
-                        "{}: {name} has an item without a string id",
-                        case.id
-                    ));
-                }
-            };
-            let location = match member("location") {
-                Some(Value::String(text)) => text.as_str(),
-                _ => {
-                    return Err(format!(
-                        "{}: {name} has an item without a string location",
-                        case.id
-                    ));
-                }
-            };
-            let departure = match member("departure") {
+            let id = required_item_string(members, case.id, name, "id")?;
+            let location = required_item_string(members, case.id, name, "location")?;
+            let departure = match member_value(members, "departure") {
                 None => None,
                 Some(Value::String(text)) => Some(text.as_str()),
                 Some(_) => {
@@ -218,11 +205,7 @@ pub(crate) fn version_property<'a>(
         None | Some(Value::Null) => Ok(None),
         Some(Value::Object(members)) => {
             let member = |member_name: &str| -> Result<&'a str, String> {
-                match members
-                    .iter()
-                    .find(|(member, _)| member == member_name)
-                    .map(|(_, value)| value)
-                {
+                match member_value(members, member_name) {
                     Some(Value::String(text)) => Ok(text),
                     _ => Err(format!("{}: {name} has no string {member_name}", case.id)),
                 }

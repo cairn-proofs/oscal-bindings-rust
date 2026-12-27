@@ -972,51 +972,27 @@ fn constraint_reader_rejects_malformed_members() {
                 .is_empty()
         );
     });
-    with_case(
-        r#"{"id":"x/y","operation":"parse","expected-constraints":{}}"#,
-        |case| {
+
+    let malformed = [
+        ("{}", "is not an array"),
+        ("[1]", "has a non-object item"),
+        ("[{}]", "has an item without a string id"),
+        (r#"[{"id":"x"}]"#, "has an item without a string location"),
+        (
+            r#"[{"id":"x","location":"$","departure":1}]"#,
+            "has an item with a non-string departure",
+        ),
+    ];
+    for (value, reason) in malformed {
+        let text = format!(r#"{{"id":"x/y","operation":"parse","expected-constraints":{value}}}"#);
+        with_case(&text, |case| {
             assert_eq!(
                 input::constraints(case, "expected-constraints").unwrap_err(),
-                "x/y: expected-constraints is not an array"
+                format!("x/y: expected-constraints {reason}")
             );
-        },
-    );
-    with_case(
-        r#"{"id":"x/y","operation":"parse","expected-constraints":[1]}"#,
-        |case| {
-            assert_eq!(
-                input::constraints(case, "expected-constraints").unwrap_err(),
-                "x/y: expected-constraints has a non-object item"
-            );
-        },
-    );
-    with_case(
-        r#"{"id":"x/y","operation":"parse","expected-constraints":[{}]}"#,
-        |case| {
-            assert_eq!(
-                input::constraints(case, "expected-constraints").unwrap_err(),
-                "x/y: expected-constraints has an item without a string id"
-            );
-        },
-    );
-    with_case(
-        r#"{"id":"x/y","operation":"parse","expected-constraints":[{"id":"x"}]}"#,
-        |case| {
-            assert_eq!(
-                input::constraints(case, "expected-constraints").unwrap_err(),
-                "x/y: expected-constraints has an item without a string location"
-            );
-        },
-    );
-    with_case(
-        r#"{"id":"x/y","operation":"parse","expected-constraints":[{"id":"x","location":"$","departure":1}]}"#,
-        |case| {
-            assert_eq!(
-                input::constraints(case, "expected-constraints").unwrap_err(),
-                "x/y: expected-constraints has an item with a non-string departure"
-            );
-        },
-    );
+        });
+    }
+
     with_case(
         r#"{"id":"x/y","operation":"parse","expected-constraints":[{"id":"x","location":"$"},{"id":"y","location":"$[0]","departure":"D-007"}]}"#,
         |case| {
@@ -1143,27 +1119,16 @@ fn parse_adapter_reports_mismatches() {
     .unwrap_err();
     assert!(error.contains("unknown category limit-exceeded"), "{error}");
 
-    let error = run_adapter(
-        "parse",
+    for case in [
         r#"{"id":"parse/constraints","operation":"parse","input":"documents/invalid/constraints/oscal-control-prop-name.json","expected-category":"parse-error","expected-constraints":[{"id":"oscal-control-prop-name","location":"$['catalog']['controls'][0]['props'][0]['name']"}]}"#,
-        &archive,
-    )
-    .unwrap_err();
-    assert!(
-        error.contains("constraints") && error.contains("differ from"),
-        "{error}"
-    );
-
-    let error = run_adapter(
-        "parse",
         r#"{"id":"parse/constraint-departure","operation":"parse","input":"documents/invalid/constraints/oscal-system-implementation-component-depends-on-link-index.json","expected-category":"parse-error","expected-constraints":[{"id":"oscal-system-implementation-component-depends-on-link-index","location":"$['system-security-plan']['system-implementation']['components'][0]['links'][0]"}]}"#,
-        &archive,
-    )
-    .unwrap_err();
-    assert!(
-        error.contains("constraints") && error.contains("differ from"),
-        "{error}"
-    );
+    ] {
+        let error = run_adapter("parse", case, &archive).unwrap_err();
+        assert!(
+            error.contains("constraints") && error.contains("differ from"),
+            "{error}"
+        );
+    }
 }
 
 /// The round-trip adapter reports the first failure of a case.
