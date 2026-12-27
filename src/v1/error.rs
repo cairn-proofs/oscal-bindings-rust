@@ -388,10 +388,6 @@ impl Entry {
     }
 
     /// Sets the manifest `id` of a constraint failure.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the error model tests cover the constraint id")
-    )]
     pub(crate) fn with_id(mut self, id: impl Into<String>) -> Entry {
         self.id = Some(id.into());
         self

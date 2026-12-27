@@ -164,8 +164,8 @@ fn inputs_become_files_and_directories() {
     let _ = fs::remove_dir_all(&directory);
 }
 
-/// The adapters follow the operation order, and the parse adapter leaves the
-/// constraint cases to their own operation.
+/// The adapters follow the operation order, and the parse adapter compares the
+/// constraint failures.
 #[test]
 fn adapters_follow_the_operation_order() {
     let names = ADAPTERS.iter().map(|(name, _)| *name).collect::<Vec<_>>();
@@ -184,7 +184,7 @@ fn adapters_follow_the_operation_order() {
         .iter()
         .find(|(name, _)| *name == "parse")
         .expect("the parse adapter is present");
-    assert!(!parse.expected.contains(&"expected-constraints"));
+    assert!(parse.expected.contains(&"expected-constraints"));
 }
 
 /// The category check follows the category tree.
@@ -962,6 +962,48 @@ fn input_readers_reject_malformed_members() {
     );
 }
 
+/// The constraint reader rejects missing and wrongly shaped members.
+#[test]
+fn constraint_reader_rejects_malformed_members() {
+    with_case(r#"{"id":"x/y","operation":"parse"}"#, |case| {
+        assert!(
+            input::constraints(case, "expected-constraints")
+                .unwrap()
+                .is_empty()
+        );
+    });
+
+    let malformed = [
+        ("{}", "is not an array"),
+        ("[1]", "has a non-object item"),
+        ("[{}]", "has an item without a string id"),
+        (r#"[{"id":"x"}]"#, "has an item without a string location"),
+        (
+            r#"[{"id":"x","location":"$","departure":1}]"#,
+            "has an item with a non-string departure",
+        ),
+    ];
+    for (value, reason) in malformed {
+        let text = format!(r#"{{"id":"x/y","operation":"parse","expected-constraints":{value}}}"#);
+        with_case(&text, |case| {
+            assert_eq!(
+                input::constraints(case, "expected-constraints").unwrap_err(),
+                format!("x/y: expected-constraints {reason}")
+            );
+        });
+    }
+
+    with_case(
+        r#"{"id":"x/y","operation":"parse","expected-constraints":[{"id":"x","location":"$"},{"id":"y","location":"$[0]","departure":"D-007"}]}"#,
+        |case| {
+            assert_eq!(
+                input::constraints(case, "expected-constraints").unwrap(),
+                vec![("x", "$", None), ("y", "$[0]", Some("D-007"))]
+            );
+        },
+    );
+}
+
 /// The input readers report a missing archive file, a non-UTF-8 input and an
 /// unknown typed document key.
 #[test]
@@ -1076,6 +1118,42 @@ fn parse_adapter_reports_mismatches() {
     )
     .unwrap_err();
     assert!(error.contains("unknown category limit-exceeded"), "{error}");
+
+    for case in [
+        r#"{"id":"parse/constraints","operation":"parse","input":"documents/invalid/constraints/oscal-control-prop-name.json","expected-category":"parse-error","expected-constraints":[{"id":"oscal-control-prop-name","location":"$['catalog']['controls'][0]['props'][0]['name']"}]}"#,
+        r#"{"id":"parse/constraint-departure","operation":"parse","input":"documents/invalid/constraints/oscal-system-implementation-component-depends-on-link-index.json","expected-category":"parse-error","expected-constraints":[{"id":"oscal-system-implementation-component-depends-on-link-index","location":"$['system-security-plan']['system-implementation']['components'][0]['links'][0]"}]}"#,
+    ] {
+        let error = run_adapter("parse", case, &archive).unwrap_err();
+        assert!(
+            error.contains("constraints") && error.contains("differ from"),
+            "{error}"
+        );
+    }
+}
+
+/// Without expected constraints, the parse adapter accepts entries with no
+/// departure and rejects an entry that carries one.
+#[test]
+fn parse_adapter_checks_constraint_entries_without_an_expected_list() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let result = run_adapter(
+        "parse",
+        r#"{"id":"parse/no-departures","operation":"parse","input":"documents/invalid/constraints/oscal-control-prop-name.json","expected-category":"parse-error"}"#,
+        &archive,
+    );
+    assert_eq!(result, Ok(()));
+
+    let error = run_adapter(
+        "parse",
+        r#"{"id":"parse/unexpected-departure","operation":"parse","input":"documents/invalid/constraints/oscal-system-implementation-component-depends-on-link-index.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the constraint entry at") && error.contains("has a departure"),
+        "{error}"
+    );
 }
 
 /// The round-trip adapter reports the first failure of a case.

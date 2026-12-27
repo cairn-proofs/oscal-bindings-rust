@@ -17,14 +17,14 @@
 //!
 //! The adapter parses the input through the generic parser and through the
 //! typed parser of the case, serializes both results, and compares their
-//! canonical forms with the expected file. It also checks that the
-//! crate-private validity check accepts the input.
+//! canonical forms with the expected file. It also checks that the public
+//! validity check [`is_valid`] accepts the input.
 
 use xtask::Archive;
 
 use super::input;
 use super::{Adapter, Case};
-use crate::v1::parse::{parse, parse_file, valid};
+use crate::v1::parse::{is_valid, parse, parse_file};
 use crate::v1::{OSCAL_RELEASE, serialize_bytes};
 
 /// The adapter of `round-trip`.
@@ -37,7 +37,7 @@ pub(crate) const ADAPTER: Adapter = Adapter {
 /// Runs one `round-trip` case.
 fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
     let bytes = input::bytes(case, archive)?;
-    if !valid(bytes) {
+    if !is_valid(bytes) {
         return Err(format!("{}: the validity check rejects the input", case.id));
     }
     let text = input::text(case, archive)?;

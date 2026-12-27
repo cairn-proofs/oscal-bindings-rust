@@ -21,8 +21,9 @@
 //! [`Entry`], [`Error`] and [`Version`] hold the error model of the first
 //! OSCAL major version. The public module [`model`] holds the typed model of
 //! the naming manifest. The functions [`parse`], [`parse_file`] and the eight
-//! typed parsers read OSCAL JSON, and [`serialize`] and [`serialize_bytes`]
-//! write it. [`DocumentFacade`] gives the common fields of each document type,
+//! typed parsers read OSCAL JSON, [`is_valid`] tells whether an input parses,
+//! and [`serialize`] and [`serialize_bytes`] write OSCAL JSON.
+//! [`DocumentFacade`] gives the common fields of each document type,
 //! and [`AssessmentPeriod`] holds its assessment bounds.
 
 mod error;
@@ -41,7 +42,7 @@ mod serialize;
 
 pub use facade::{AssessmentPeriod, DocumentBody, DocumentFacade};
 pub use parse::{
-    parse, parse_assessment_plan, parse_assessment_results, parse_catalog,
+    is_valid, parse, parse_assessment_plan, parse_assessment_results, parse_catalog,
     parse_component_definition, parse_file, parse_mapping_collection,
     parse_plan_of_action_and_milestones, parse_profile, parse_system_security_plan,
 };
@@ -53,26 +54,8 @@ pub(crate) mod datatype;
 
 pub(crate) mod pattern;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "only the constraint check, which no public operation uses yet, evaluates the manifest queries"
-    )
-)]
-// Rust 1.85 reports the expectation above as unfulfilled when only the dead
-// constraint module uses `query`. Later compilers do not, and the
-// `dead_code` expectation stays meaningful for a module that becomes unused.
-#[cfg_attr(not(test), allow(unfulfilled_lint_expectations))]
 pub(crate) mod query;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the parse operations and element validation of later issues apply the manifest"
-    )
-)]
 pub(crate) mod constraint;
 
 pub(crate) mod schema;

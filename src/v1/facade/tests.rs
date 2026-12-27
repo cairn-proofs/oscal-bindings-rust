@@ -687,6 +687,34 @@ fn facade_file_errors_are_unchanged() {
     fs::remove_dir_all(&directory).expect("the test directory is removed");
 }
 
+/// Facade construction preserves a constraint error of `parse` or
+/// `parse_file`, including its entries and path.
+///
+/// spec: PRS-015.01, FAC-003
+#[test]
+fn facade_preserves_constraint_parse_errors() {
+    let bytes = corpus_file("invalid/constraints/oscal-control-prop-name.json");
+    let expected = parse(&bytes).expect_err("the corpus input fails the manifest");
+    assert!(
+        expected
+            .entries()
+            .iter()
+            .any(|entry| entry.id() == Some("oscal-control-prop-name"))
+    );
+    let actual = DocumentFacade::parse(&bytes).expect_err("the facade parse fails");
+    assert_same_error(&actual, &expected);
+
+    let directory = temp_dir("constraint-error");
+    let path = directory.join("catalog.json");
+    fs::write(&path, &bytes).expect("the test file is written");
+    let expected = parse_file(&path).expect_err("the file parse fails the manifest");
+    let actual = DocumentFacade::parse_file(&path).expect_err("the facade file parse fails");
+    assert_same_error(&actual, &expected);
+    assert_eq!(actual.path(), Some(path.as_path()));
+
+    fs::remove_dir_all(&directory).expect("the test directory is removed");
+}
+
 /// Each bound points at the datetime value that the document holds.
 ///
 /// spec: FAC-007

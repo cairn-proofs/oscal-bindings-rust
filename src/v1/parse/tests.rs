@@ -23,15 +23,16 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::{
-    parse, parse_assessment_plan, parse_assessment_results, parse_catalog,
+    is_valid, parse, parse_assessment_plan, parse_assessment_results, parse_catalog,
     parse_component_definition, parse_file, parse_mapping_collection,
     parse_plan_of_action_and_milestones, parse_profile, parse_system_security_plan,
 };
+use crate::v1::constraint;
 use crate::v1::json::canonical::canonical_form;
 use crate::v1::json::read;
 use crate::v1::model::OscalDocument;
 use crate::v1::pattern::tests::pinned_archive;
-use crate::v1::{Category, Error, serialize};
+use crate::v1::{Category, Entry, Error, serialize};
 
 /// The UUID of the synthetic documents.
 const UUID: &str = "74c8ba1e-5cd4-4ad1-bbfd-fc078a8c2dd9";
@@ -766,14 +767,348 @@ fn surrogate_escapes() {
     assert_eq!(&*document.catalog.metadata.title, "\u{1F600}");
 }
 
-/// The crate-private validity helper agrees with the parse result for these
-/// inputs.
+/// Returns the corpus control-property document with the name `priority` and
+/// no namespace.
+fn priority_control_property() -> String {
+    String::from_utf8(corpus_file(
+        "invalid/constraints/oscal-control-prop-name.json",
+    ))
+    .expect("the corpus document is UTF-8")
+    .replace(r#""zz-invalid""#, r#""priority""#)
+}
+
+/// Builds a catalog of `count` nested controls, each with a statement part.
+///
+/// The part of the innermost control is at depth `2 * count + 4`: the root
+/// object, the catalog object, then a `controls` array and a control object
+/// for each level, then the `parts` array and the part object.
+fn nested_control_catalog(count: usize) -> String {
+    let mut controls = String::new();
+    for number in (0..count).rev() {
+        let children = if controls.is_empty() {
+            String::new()
+        } else {
+            format!(r#","controls":[{controls}]"#)
+        };
+        controls = format!(
+            r#"{{"id":"c{number}","title":"T","parts":[{{"name":"statement"}}]{children}}}"#
+        );
+    }
+    format!(
+        r#"{{"catalog":{{"uuid":"{UUID}","metadata":{},"controls":[{controls}]}}}}"#,
+        metadata("")
+    )
+}
+
+/// Asserts that `entry` carries the departure of its manifest entry.
+fn assert_manifest_departure(entry: &Entry) {
+    let id = entry.id().expect("a constraint entry has an id");
+    let manifest_entry = constraint::vendored()
+        .entries()
+        .iter()
+        .find(|candidate| candidate.id() == Some(id))
+        .unwrap_or_else(|| panic!("the manifest has an entry {id}"));
+    assert_eq!(entry.departure(), manifest_entry.departure(), "{id}");
+}
+
+/// A document that conforms to the schema and fails the manifest is a parse
+/// error with one entry for each constraint failure.
+///
+/// spec: PRS-015.01, PRS-015.04, PRS-029.02
 #[test]
-fn valid_matches_parse() {
-    assert!(super::valid(&corpus_file("valid/catalog.json")));
-    assert!(!super::valid(&corpus_file("invalid/not-json.json")));
-    let text = catalog_with_metadata(&metadata_with("2.0.0", LAST_MODIFIED, ""), "");
-    assert!(!super::valid(text.as_bytes()));
+fn constraint_failures_are_parse_errors() {
+    let error = parse_error(priority_control_property());
+    assert_eq!(error.category(), Category::Parse);
+    assert!(error.limit().is_none());
+    assert!(!error.entries().is_empty());
+    for entry in error.entries() {
+        assert!(entry.id().is_some());
+        assert_eq!(
+            entry.location(),
+            "$['catalog']['controls'][0]['props'][0]['name']"
+        );
+    }
+    let entry = error
+        .entries()
+        .iter()
+        .find(|entry| entry.id() == Some("oscal-control-prop-name"))
+        .expect("the allowed-values failure is present");
+    assert_eq!(entry.departure(), None);
+    assert_eq!(
+        entry.message(),
+        "the node does not meet the allowed-values constraint oscal-control-prop-name"
+    );
+}
+
+/// A schema failure gives no constraint entry.
+///
+/// spec: PRS-015.02
+#[test]
+fn schema_failure_gives_no_constraint_entry() {
+    let error = parse_error(corpus_file("invalid/schema-and-constraint-failure.json"));
+    assert_eq!(error.entries().len(), 1);
+    assert_eq!(error.entries()[0].id(), None);
+    assert_eq!(error.entries()[0].location(), "$['catalog']['metadata']");
+}
+
+/// The validity check rejects a document that fails the manifest.
+///
+/// spec: PRS-015.03
+#[test]
+fn validity_check_of_a_constraint_failure() {
+    assert!(!is_valid(priority_control_property()));
+    assert!(!is_valid(corpus_file(
+        "invalid/constraints/oscal-control-prop-name.json"
+    )));
+}
+
+/// A constraint entry carries the departure of its manifest entry.
+///
+/// spec: PRS-029.01, PRS-029.03
+#[test]
+fn constraint_failures_carry_their_departures() {
+    let error = parse_error(corpus_file(
+        "invalid/constraints/oscal-system-implementation-component-depends-on-link-index.json",
+    ));
+    let entry = error
+        .entries()
+        .iter()
+        .find(|entry| {
+            entry.id() == Some("oscal-system-implementation-component-depends-on-link-index")
+        })
+        .expect("the index-has-key failure is present");
+    assert_eq!(
+        entry.location(),
+        "$['system-security-plan']['system-implementation']['components'][0]['links'][0]"
+    );
+    assert_eq!(entry.departure(), Some("D-007"));
+    assert_manifest_departure(entry);
+
+    let error = parse_error(corpus_file(
+        "invalid/constraints/oscal-component-release-date-value-datatype-defined-component.json",
+    ));
+    let entry = error
+        .entries()
+        .iter()
+        .find(|entry| entry.id() == Some("oscal-component-release-date-value-datatype"))
+        .expect("the matches failure is present");
+    assert_eq!(
+        entry.location(),
+        "$['component-definition']['components'][0]['props'][0]['value']"
+    );
+    assert_eq!(entry.departure(), Some("D-012"));
+    assert_manifest_departure(entry);
+}
+
+/// A constraint error carries the version property under the same conditions
+/// as a schema error.
+///
+/// spec: PRS-027
+#[test]
+fn constraint_errors_carry_the_version_property() {
+    let text = priority_control_property()
+        .replace(r#""oscal-version": "1.2.3""#, r#""oscal-version": "1.2.2""#);
+    let error = parse_error(text);
+    assert!(error.entries().iter().any(|entry| entry.id().is_some()));
+    let version = error
+        .version()
+        .expect("the declaration differs from the active release");
+    assert_eq!(version.declared(), "1.2.2");
+    assert_eq!(version.active(), "1.2.3");
+
+    let error = parse_error(priority_control_property());
+    assert!(error.version().is_none());
+}
+
+/// The validity check accepts a conformant document.
+///
+/// spec: ERR-002.01, PRS-026.07
+#[test]
+fn validity_check_accepts_conformant_documents() {
+    assert!(is_valid(corpus_file("valid/catalog.json")));
+    assert!(is_valid(corpus_file("valid/minimal-catalog.json")));
+    let text = catalog_with_metadata(&metadata_with("abc", LAST_MODIFIED, ""), "");
+    assert!(is_valid(text.as_bytes()));
+}
+
+/// The validity check rejects each input that the parse rejects.
+///
+/// spec: ERR-002.02, PRS-026.05
+#[test]
+fn validity_check_rejects_invalid_input() {
+    for name in [
+        "not-json.json",
+        "duplicate-key.json",
+        "lone-high-surrogate.json",
+        "oscal-version-major-2.json",
+        "two-failures.json",
+    ] {
+        assert!(!is_valid(corpus_file(format!("invalid/{name}"))), "{name}");
+    }
+    assert!(!is_valid([0xff]));
+}
+
+/// The validity check returns false for an input over the `max-depth` limit.
+///
+/// spec: ERR-002.03
+#[test]
+fn validity_check_over_the_depth_limit() {
+    let at_limit = nested_control_catalog(62);
+    assert!(is_valid(at_limit.as_bytes()));
+
+    let over_limit = nested_control_catalog(63);
+    let error = parse_error(&over_limit);
+    assert_eq!(error.limit(), Some("max-depth"));
+    assert!(!is_valid(over_limit.as_bytes()));
+}
+
+/// Each departure of the vendored manifest has the form `D-` and three
+/// digits, so `Entry::with_departure` accepts it.
+#[test]
+fn vendored_departures_have_the_entry_form() {
+    let mut count = 0;
+    for entry in constraint::vendored().entries() {
+        if let Some(departure) = entry.departure() {
+            Entry::new("$", "departure").with_departure(departure);
+            count += 1;
+        }
+    }
+    assert!(count > 0, "the manifest has a departure");
+}
+
+/// Each typed parser applies the constraint step before it compares the type.
+///
+/// spec: PRS-015.01
+#[test]
+fn typed_parsers_apply_the_constraint_step() {
+    let text = priority_control_property();
+    let expected = parse_error(text.as_bytes());
+    assert_eq!(expected.category(), Category::Parse);
+    assert!(
+        expected
+            .entries()
+            .iter()
+            .any(|entry| entry.id() == Some("oscal-control-prop-name"))
+    );
+
+    macro_rules! check {
+        ($parse:path) => {{
+            let actual = $parse(text.as_bytes())
+                .expect_err("the typed parser rejects the constraint failure");
+            assert_eq!(actual.category(), Category::Parse, stringify!($parse));
+            assert_eq!(actual.message(), expected.message(), stringify!($parse));
+            assert_eq!(actual.entries(), expected.entries(), stringify!($parse));
+            assert_eq!(actual.version(), expected.version(), stringify!($parse));
+        }};
+    }
+
+    check!(parse_assessment_plan);
+    check!(parse_assessment_results);
+    check!(parse_catalog);
+    check!(parse_component_definition);
+    check!(parse_mapping_collection);
+    check!(parse_plan_of_action_and_milestones);
+    check!(parse_profile);
+    check!(parse_system_security_plan);
+}
+
+/// A parse-file error retains the entries of a constraint failure and names
+/// the file.
+///
+/// spec: PRS-015.01
+#[test]
+fn parse_file_preserves_constraint_failures() {
+    let directory = temp_dir("constraint-manifest-file");
+    let path = directory.join("catalog.json");
+    let text = priority_control_property();
+    fs::write(&path, text.as_bytes()).expect("the test file is written");
+
+    let expected = parse_error(text.as_bytes());
+    let actual = parse_file(&path).expect_err("the file fails the manifest");
+    assert_eq!(actual.category(), Category::Parse);
+    assert_eq!(actual.path(), Some(path.as_path()));
+    assert_eq!(actual.message(), expected.message());
+    assert_eq!(actual.entries(), expected.entries());
+    assert_eq!(actual.version(), expected.version());
+    assert_eq!(actual.limit(), expected.limit());
+
+    fs::remove_dir_all(&directory).expect("the test directory is removed");
+}
+
+/// A constraint error message states the number of failures with the right
+/// singular or plural noun.
+#[test]
+fn constraint_error_message_counts_failures() {
+    let one = parse_error(corpus_file(
+        "invalid/constraints/oscal-activity-type-cardinality.json",
+    ));
+    assert_eq!(one.entries().len(), 1);
+    assert_eq!(
+        one.message(),
+        format!(
+            "the input does not meet the OSCAL {} constraint manifest: 1 failure",
+            crate::v1::OSCAL_RELEASE
+        )
+    );
+
+    let two = parse_error(corpus_file(
+        "invalid/constraints/oscal-control-prop-name.json",
+    ));
+    assert_eq!(two.entries().len(), 2);
+    assert_eq!(
+        two.message(),
+        format!(
+            "the input does not meet the OSCAL {} constraint manifest: 2 failures",
+            crate::v1::OSCAL_RELEASE
+        )
+    );
+}
+
+/// A constraint failure gives every entry, with no entry limit or incomplete
+/// marker.
+///
+/// spec: PRS-006, PRS-012
+#[test]
+fn many_constraint_failures_give_each_entry() {
+    let controls = (0..150)
+        .map(|number| {
+            format!(
+                r#"{{"id":"c{number}","title":"T","props":[{{"name":"zz-invalid","value":"x"}}],"parts":[{{"name":"statement"}}]}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let text = catalog(&format!(r#""controls":[{controls}]"#));
+    let tree = read(text.as_bytes()).expect("the synthetic catalog is JSON");
+    let manifest = constraint::vendored();
+    let failures = manifest.check(&constraint::Input::Document(&tree));
+    assert!(
+        failures.len() > 100,
+        "the fixture gives {} failures",
+        failures.len()
+    );
+
+    let error = parse_error(text.as_bytes());
+    assert_eq!(error.category(), Category::Parse);
+    assert!(error.limit().is_none());
+    assert!(!error.entries_incomplete());
+    assert_eq!(error.entries().len(), failures.len());
+    for (index, (entry, failure)) in error.entries().iter().zip(&failures).enumerate() {
+        let manifest_entry = manifest.entry(failure.entry);
+        assert_eq!(entry.id(), manifest_entry.id(), "entry {index}");
+        assert_eq!(
+            entry.location(),
+            failure.location.to_string().as_str(),
+            "entry {index}"
+        );
+        assert_eq!(
+            entry.departure(),
+            manifest_entry.departure(),
+            "entry {index}"
+        );
+        assert!(entry.message().contains(manifest_entry.id().unwrap()));
+    }
+    assert!(!is_valid(text.as_bytes()));
 }
 
 /// A parse has no input-size limit.

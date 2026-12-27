@@ -16,9 +16,10 @@
 //! Public operations that parse OSCAL JSON into the typed model.
 //!
 //! [`parse`] and the eight typed parsers read UTF-8 JSON text or bytes, check
-//! the document against the vendored schema, and decode the typed model. A
-//! parse failure is an [`Error`] with category [`Category::Parse`], with an
-//! entry for each schema fault when the input reaches the schema check. The
+//! the document against the vendored schema and the vendored constraint
+//! manifest, and decode the typed model. A parse failure is an [`Error`] with
+//! category [`Category::Parse`], with an entry for each schema fault or
+//! constraint failure when the input reaches the corresponding check. The
 //! reader stops at a nesting depth of 128 and marks that error with the
 //! `max-depth` limit. There is no limit on the size of the input.
 //!
@@ -32,26 +33,28 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use super::codec;
-use super::json;
+use super::constraint;
+use super::json::{self, Value};
 use super::model::{
     AssessmentPlanDocument, AssessmentResultsDocument, CatalogDocument,
     ComponentDefinitionDocument, MappingCollectionDocument, OscalDocument,
     PlanOfActionAndMilestonesDocument, ProfileDocument, SystemSecurityPlanDocument,
 };
 use super::schema;
-use super::{Category, Error, OSCAL_RELEASE, Version};
+use super::{Category, Entry, Error, OSCAL_RELEASE, Version};
 
 /// Parses an OSCAL document from JSON text or bytes.
 ///
 /// `input` can be a `&str`, `String`, `&[u8]`, `Vec<u8>`, or another value that
 /// implements `AsRef<[u8]>`. The function reads the bytes as UTF-8 JSON, checks
-/// the OSCAL schema, and decodes one of the eight document types.
+/// the OSCAL schema and then the OSCAL constraint manifest, and decodes one of
+/// the eight document types.
 ///
-/// Invalid UTF-8, invalid JSON, and each schema fault give an error with
-/// [`Category::Parse`]. A depth over 128 gives the `max-depth` limit. When the
-/// declared `metadata.oscal-version` differs from [`OSCAL_RELEASE`], a schema
-/// or decode error carries the version property (PRS-001, PRS-025 to
-/// PRS-027).
+/// Invalid UTF-8, invalid JSON, each schema fault, and each constraint failure
+/// give an error with [`Category::Parse`]. A depth over 128 gives the
+/// `max-depth` limit. When the declared `metadata.oscal-version` differs from
+/// [`OSCAL_RELEASE`], a schema, constraint, or decode error carries the version
+/// property (PRS-001, PRS-025 to PRS-027).
 pub fn parse(input: impl AsRef<[u8]>) -> Result<OscalDocument, Error> {
     read_document(input.as_ref()).map(|(document, _)| document)
 }
@@ -217,31 +220,78 @@ pub fn parse_system_security_plan(
 
 /// Returns whether `input` parses as an OSCAL document.
 ///
-/// The check has the schema step of [`parse`] and no constraint step. It does
-/// not expose the error, and it is crate-private until the public validity
-/// operation adds that contract (ERR-002).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the validity check of #17 makes it public")
-)]
-pub(crate) fn valid(input: &[u8]) -> bool {
-    read_document(input).is_ok()
+/// The check runs the full parse pipeline, including the JSON reader, the
+/// schema check, the constraint step and the decode. It returns true only
+/// when [`parse`] gives a document, so it returns false for each input that
+/// `parse` rejects: invalid JSON, a duplicate key, a lone surrogate, a
+/// document of another major version, a constraint failure, and an input
+/// over the `max-depth` limit of 128. The error is not returned and not
+/// logged (ERR-002).
+pub fn is_valid(input: impl AsRef<[u8]>) -> bool {
+    read_document(input.as_ref()).is_ok()
 }
 
 /// Reads, checks, and decodes a document, and returns its version property.
 ///
 /// The version property is `Some` only when the declared version differs from
-/// the active release. It goes on each schema and decode error, except an
-/// error that already has a limit property. Reader errors return before the
-/// declared version is known and have no version.
+/// the active release. It goes on each schema, constraint and decode error,
+/// except an error that already has a limit property. Reader errors return
+/// before the declared version is known and have no version.
 fn read_document(input: &[u8]) -> Result<(OscalDocument, Option<Version>), Error> {
     let tree = json::read(input)?;
     let version = schema::declared_version(&tree)
         .filter(|declared| *declared != OSCAL_RELEASE)
         .map(Version::new);
     schema::check(&tree).map_err(|error| with_version_property(error, &version))?;
+    check_constraints(&tree).map_err(|error| with_version_property(error, &version))?;
     let document = codec::decode(&tree).map_err(|error| with_version_property(error, &version))?;
     Ok((document, version))
+}
+
+/// Checks `tree` against the vendored constraint manifest.
+///
+/// The schema check must succeed before this function runs (CNS-017). An
+/// empty result gives `Ok(())`. Each failure gives one entry with the `id`
+/// and the location of the failing node, and with the departure of its
+/// manifest entry when it has one. The entries are complete and have no
+/// limit (PRS-015, PRS-029, PRS-006, PRS-012).
+///
+/// Panics when a failure names an entry that has no `id`. The load of the
+/// vendored manifest enforces that each reportable entry has one (`NO_ID`),
+/// so the panic is a defect of the manifest, not a result for a caller.
+fn check_constraints(tree: &Value) -> Result<(), Error> {
+    let manifest = constraint::vendored();
+    let failures = manifest.check(&constraint::Input::Document(tree));
+    if failures.is_empty() {
+        return Ok(());
+    }
+    let count = failures.len();
+    let message = format!(
+        "the input does not meet the OSCAL {OSCAL_RELEASE} constraint manifest: {count} {}",
+        if count == 1 { "failure" } else { "failures" }
+    );
+    let entries = failures
+        .iter()
+        .map(|failure| {
+            let manifest_entry = manifest.entry(failure.entry);
+            let id = manifest_entry
+                .id()
+                .expect("a reportable manifest entry has an id");
+            let entry = Entry::new(
+                failure.location.to_string(),
+                format!(
+                    "the node does not meet the {} constraint {id}",
+                    manifest_entry.kind().name()
+                ),
+            )
+            .with_id(id);
+            match manifest_entry.departure() {
+                Some(departure) => entry.with_departure(departure),
+                None => entry,
+            }
+        })
+        .collect();
+    Err(Error::new(Category::Parse, message).with_entries(entries))
 }
 
 /// Adds `version` to `error` when the conditions of PRS-027 hold.

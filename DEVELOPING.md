@@ -18,7 +18,7 @@ src/lib.rs            #![forbid(unsafe_code)], pub mod v1
 src/v1.rs             OSCAL_RELEASE, SPEC_VERSION, public operations and error model
 src/v1/facade.rs      DocumentFacade, DocumentBody and AssessmentPeriod
 src/v1/facade/tests.rs  the scenario and synthetic-document tests of the facade
-src/v1/parse.rs       parse, parse_file and the eight typed parsers
+src/v1/parse.rs       parse, is_valid, parse_file and the eight typed parsers
 src/v1/parse/tests.rs  the scenario-vector tests, the corpus tests and the 50 MiB test of parsing
 src/v1/serialize.rs   the Document trait and the text and byte serialization operations
 src/v1/serialize/tests.rs  the canonical-form, key, null and output-path tests
