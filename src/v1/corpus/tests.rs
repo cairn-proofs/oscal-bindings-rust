@@ -177,7 +177,10 @@ fn adapters_follow_the_operation_order() {
             "parse-typed",
             "parse-file",
             "assessment-period",
-            "facade"
+            "facade",
+            "parse-report",
+            "parse-report-file",
+            "parse-report-typed"
         ]
     );
     let (_, parse) = ADAPTERS
@@ -185,6 +188,73 @@ fn adapters_follow_the_operation_order() {
         .find(|(name, _)| *name == "parse")
         .expect("the parse adapter is present");
     assert!(parse.expected.contains(&"expected-constraints"));
+    let (_, report) = ADAPTERS
+        .iter()
+        .find(|(name, _)| *name == "parse-report")
+        .expect("the parse-report adapter is present");
+    assert!(report.expected.contains(&"expected-constraints"));
+}
+
+/// The report adapters report a success where the case expects a failure,
+/// and they report a failure, a constraint difference, and a document
+/// difference where the case expects success.
+#[test]
+fn report_adapters_report_mismatches() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let message = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/report-succeeds","operation":"parse-report","input":"documents/valid/catalog.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .expect_err("the report form succeeds");
+    assert!(message.contains("the report form succeeds"), "{message}");
+
+    let message = run_adapter(
+        "parse-report-file",
+        r#"{"id":"synthetic/report-file-succeeds","operation":"parse-report-file","input":"documents/valid/catalog.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .expect_err("the report form succeeds");
+    assert!(message.contains("the report form succeeds"), "{message}");
+
+    let message = run_adapter(
+        "parse-report-typed",
+        r#"{"id":"synthetic/report-typed-succeeds","operation":"parse-report-typed","input":"documents/valid/catalog.json","document-type":"catalog","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .expect_err("the report form succeeds");
+    assert!(message.contains("the report form succeeds"), "{message}");
+
+    let message = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/report-fails","operation":"parse-report","input":"documents/invalid/not-json.json","expected":"expected/catalog.json","expected-constraints":[]}"#,
+        &archive,
+    )
+    .expect_err("the report form fails");
+    assert!(message.contains("the report form fails"), "{message}");
+
+    let message = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/constraints","operation":"parse-report","input":"documents/invalid/catalog-controls-without-statement.json","expected":"expected/catalog-controls-without-statement.json","expected-constraints":[]}"#,
+        &archive,
+    )
+    .expect_err("the constraints differ");
+    assert!(
+        message.contains("constraints ") && message.contains(" differ from "),
+        "{message}"
+    );
+
+    let message = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/document","operation":"parse-report","input":"documents/invalid/catalog-controls-without-statement.json","expected":"expected/catalog.json","expected-constraints":[{"id":"oscal-catalog-control-require-statement-when-appropriate","location":"$['catalog']['controls'][0]"},{"id":"oscal-catalog-control-require-statement-when-appropriate","location":"$['catalog']['controls'][1]"},{"id":"oscal-back-matter-resource-prop-published-datatype","location":"$['catalog']['back-matter']['resources'][0]['props'][0]['value']","departure":"D-012"}]}"#,
+        &archive,
+    )
+    .expect_err("the document differs");
+    assert!(
+        message.contains("the serialized document differs from expected/catalog.json"),
+        "{message}"
+    );
 }
 
 /// The category check follows the category tree.

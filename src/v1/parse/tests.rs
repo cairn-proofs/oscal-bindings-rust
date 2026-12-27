@@ -41,7 +41,7 @@ const UUID: &str = "74c8ba1e-5cd4-4ad1-bbfd-fc078a8c2dd9";
 const LAST_MODIFIED: &str = "2026-01-01T00:00:00Z";
 
 /// Reads one file of the pinned corpus.
-fn corpus_file(path: impl AsRef<str>) -> Vec<u8> {
+pub(super) fn corpus_file(path: impl AsRef<str>) -> Vec<u8> {
     let archive = pinned_archive();
     let path = format!("corpus/1.2.3/documents/{}", path.as_ref());
     archive
@@ -80,7 +80,7 @@ fn catalog_with_metadata(metadata_json: &str, extra: &str) -> String {
 }
 
 /// Builds a minimal catalog with additional catalog members.
-fn catalog(extra: &str) -> String {
+pub(super) fn catalog(extra: &str) -> String {
     catalog_with_metadata(&metadata(""), extra)
 }
 
@@ -90,7 +90,7 @@ fn minimal_catalog() -> String {
 }
 
 /// Returns the canonical form of a JSON byte sequence.
-fn canonical(bytes: &[u8]) -> String {
+pub(super) fn canonical(bytes: &[u8]) -> String {
     let tree = read(bytes).expect("the test input is JSON");
     canonical_form(&tree).expect("the test JSON has a canonical form")
 }
@@ -103,7 +103,7 @@ fn assert_round_trip(bytes: &[u8]) {
 }
 
 /// Runs `parse` and returns its error.
-fn parse_error(input: impl AsRef<[u8]>) -> Error {
+pub(super) fn parse_error(input: impl AsRef<[u8]>) -> Error {
     match parse(input) {
         Ok(_) => panic!("the input unexpectedly parses"),
         Err(error) => error,
@@ -112,7 +112,7 @@ fn parse_error(input: impl AsRef<[u8]>) -> Error {
 
 /// Returns a temporary directory that is unique to this test process and
 /// `name`. The caller removes it.
-fn temp_dir(name: &str) -> PathBuf {
+pub(super) fn temp_dir(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!(
         "oscal-bindings-parse-{}-{name}",
         std::process::id()

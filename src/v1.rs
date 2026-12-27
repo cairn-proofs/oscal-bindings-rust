@@ -23,6 +23,9 @@
 //! the naming manifest. The functions [`parse`], [`parse_file`] and the eight
 //! typed parsers read OSCAL JSON, [`is_valid`] tells whether an input parses,
 //! and [`serialize`] and [`serialize_bytes`] write OSCAL JSON.
+//! The report forms [`parse_report`], [`parse_report_file`] and the eight
+//! typed report forms return a [`Report`] with the document and one [`Entry`]
+//! for each constraint failure.
 //! [`DocumentFacade`] gives the common fields of each document type,
 //! and [`AssessmentPeriod`] holds its assessment bounds.
 
@@ -42,9 +45,12 @@ mod serialize;
 
 pub use facade::{AssessmentPeriod, DocumentBody, DocumentFacade};
 pub use parse::{
-    is_valid, parse, parse_assessment_plan, parse_assessment_results, parse_catalog,
+    Report, is_valid, parse, parse_assessment_plan, parse_assessment_results, parse_catalog,
     parse_component_definition, parse_file, parse_mapping_collection,
-    parse_plan_of_action_and_milestones, parse_profile, parse_system_security_plan,
+    parse_plan_of_action_and_milestones, parse_profile, parse_report, parse_report_assessment_plan,
+    parse_report_assessment_results, parse_report_catalog, parse_report_component_definition,
+    parse_report_file, parse_report_mapping_collection, parse_report_plan_of_action_and_milestones,
+    parse_report_profile, parse_report_system_security_plan, parse_system_security_plan,
 };
 pub use serialize::{Document, serialize, serialize_bytes};
 

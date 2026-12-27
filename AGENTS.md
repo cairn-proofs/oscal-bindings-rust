@@ -123,11 +123,13 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 
 | Path | Role |
 |---|---|
-| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the validity check `is_valid`, and the serialize operations. |
+| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the report forms and `Report`, the validity check `is_valid`, and the serialize operations. |
 | `src/v1/facade.rs` | `DocumentFacade`, `DocumentBody`, `AssessmentPeriod`, the common accessors and the assessment-period walk. |
 | `src/v1/facade/tests.rs` | The scenario tests and the synthetic-document tests of the facade and the assessment period. |
 | `src/v1/parse.rs` | `parse`, `is_valid`, `parse_file`, the eight typed parsers, and the parse pipeline. |
 | `src/v1/parse/tests.rs` | The scenario tests, the corpus tests, the validity check tests and the 50 MiB test of the parse operations. |
+| `src/v1/parse/report.rs` | `Report` and the ten report forms of PRS-031. |
+| `src/v1/parse/report/tests.rs` | The scenario tests of the report forms. |
 | `src/v1/serialize.rs` | The sealed `Document` trait, `serialize` and `serialize_bytes`. |
 | `src/v1/serialize/tests.rs` | The canonical-form, key-order, null and output-path tests of serialization. |
 | `src/v1/error.rs` | `Category`, `Error`, `Entry`, `Version`. Only crate code builds them. |
@@ -153,6 +155,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/corpus.rs` | The corpus runner: it selects the cases, runs the adapters and reconciles the run with the file and the record. |
 | `src/v1/corpus/input.rs` | The shared readers of case inputs and expected values. |
 | `src/v1/corpus/round_trip.rs`, `corpus/parse.rs`, `corpus/parse_typed.rs`, `corpus/parse_file.rs` | The adapters of the round-trip, parse, parse-typed and parse-file operations. |
+| `src/v1/corpus/parse_report.rs`, `corpus/parse_report_file.rs`, `corpus/parse_report_typed.rs` | The adapters of the parse-report, parse-report-file and parse-report-typed operations. |
 | `src/v1/corpus/assessment_period.rs` | The adapter of the assessment-period operation. |
 | `src/v1/corpus/facade.rs` | The adapter of the facade operation. |
 | `src/v1/corpus/tests.rs` | The unit tests of the runner and the archive-backed corpus run. |

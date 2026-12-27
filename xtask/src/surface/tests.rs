@@ -35,7 +35,7 @@ const CURRENT_ENTRIES: [&str; 6] = [
 ];
 
 /// The operation entries of the traceability record.
-const PUBLIC_OPERATIONS: [&str; 23] = [
+const PUBLIC_OPERATIONS: [&str; 34] = [
     "oscal_bindings::v1::OSCAL_RELEASE",
     "oscal_bindings::v1::SPEC_VERSION",
     "oscal_bindings::v1::DocumentFacade",
@@ -56,6 +56,17 @@ const PUBLIC_OPERATIONS: [&str; 23] = [
     "oscal_bindings::v1::parse_profile",
     "oscal_bindings::v1::parse_system_security_plan",
     "oscal_bindings::v1::is_valid",
+    "oscal_bindings::v1::Report",
+    "oscal_bindings::v1::parse_report",
+    "oscal_bindings::v1::parse_report_file",
+    "oscal_bindings::v1::parse_report_assessment_plan",
+    "oscal_bindings::v1::parse_report_assessment_results",
+    "oscal_bindings::v1::parse_report_catalog",
+    "oscal_bindings::v1::parse_report_component_definition",
+    "oscal_bindings::v1::parse_report_mapping_collection",
+    "oscal_bindings::v1::parse_report_plan_of_action_and_milestones",
+    "oscal_bindings::v1::parse_report_profile",
+    "oscal_bindings::v1::parse_report_system_security_plan",
     "oscal_bindings::v1::Document",
     "oscal_bindings::v1::serialize",
     "oscal_bindings::v1::serialize_bytes",
@@ -248,6 +259,17 @@ pub fn oscal_bindings::v1::parse_plan_of_action_and_milestones
 pub fn oscal_bindings::v1::parse_profile
 pub fn oscal_bindings::v1::parse_system_security_plan
 pub fn oscal_bindings::v1::is_valid
+pub struct oscal_bindings::v1::Report<D>
+pub fn oscal_bindings::v1::parse_report
+pub fn oscal_bindings::v1::parse_report_file
+pub fn oscal_bindings::v1::parse_report_assessment_plan
+pub fn oscal_bindings::v1::parse_report_assessment_results
+pub fn oscal_bindings::v1::parse_report_catalog
+pub fn oscal_bindings::v1::parse_report_component_definition
+pub fn oscal_bindings::v1::parse_report_mapping_collection
+pub fn oscal_bindings::v1::parse_report_plan_of_action_and_milestones
+pub fn oscal_bindings::v1::parse_report_profile
+pub fn oscal_bindings::v1::parse_report_system_security_plan
 pub trait oscal_bindings::v1::Document
 pub fn oscal_bindings::v1::serialize
 pub fn oscal_bindings::v1::serialize_bytes
