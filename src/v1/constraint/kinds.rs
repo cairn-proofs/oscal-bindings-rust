@@ -228,7 +228,7 @@ fn expect<'a>(entry: &Entry, position: usize, input: &Input<'a>, failures: &mut 
 fn indexes<'a>(manifest: &Manifest, input: &Input<'a>, failures: &mut [Vec<Failure<'a>>]) {
     let mut names: Vec<&str> = Vec::new();
     for entry in &manifest.entries {
-        if let Rule::Index { name, .. } = &entry.rule {
+        if let Rule::Index { name, .. } | Rule::IndexHasKey { name, .. } = &entry.rule {
             if !names.contains(&name.as_str()) {
                 names.push(name);
             }
