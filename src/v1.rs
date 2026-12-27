@@ -57,10 +57,23 @@ pub(crate) mod pattern;
     not(test),
     expect(
         dead_code,
-        reason = "the constraint kinds of a later issue evaluate the manifest queries"
+        reason = "only the constraint check, which no public operation uses yet, evaluates the manifest queries"
     )
 )]
+// Rust 1.85 reports the expectation above as unfulfilled when only the dead
+// constraint module uses `query`. Later compilers do not, and the
+// `dead_code` expectation stays meaningful for a module that becomes unused.
+#[cfg_attr(not(test), allow(unfulfilled_lint_expectations))]
 pub(crate) mod query;
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the parse operations and element validation of later issues apply the manifest"
+    )
+)]
+pub(crate) mod constraint;
 
 pub(crate) mod schema;
 

@@ -79,6 +79,19 @@ impl<'a> Location<'a> {
     pub(crate) fn steps(&self) -> &[Step<'a>] {
         &self.steps
     }
+
+    /// Returns the location with `step` appended.
+    ///
+    /// The new path allocates exactly the number of steps it holds. A query
+    /// that selects many descendants builds one location for each result, so
+    /// the exact size keeps the memory of a large result at the size of the
+    /// paths.
+    pub(crate) fn with_step(&self, step: Step<'a>) -> Location<'a> {
+        let mut steps = Vec::with_capacity(self.steps.len() + 1);
+        steps.extend_from_slice(&self.steps);
+        steps.push(step);
+        Location { steps }
+    }
 }
 
 /// Compares locations by their steps from the root, as CNS-026 defines.

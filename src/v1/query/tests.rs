@@ -19,7 +19,7 @@
 //! the ignored benchmark use the pinned archive and the generated inputs of
 //! `v1::json::tests`. A missing archive is a failure, never a skip.
 
-use super::{Node, Query, select_union};
+use super::{Node, Query, select_union, select_union_in};
 use crate::v1::json::{Value, read};
 
 /// Reads one JSON document.
@@ -534,6 +534,61 @@ fn root_query_selects_the_root_node() {
     assert_eq!(nodes.len(), 1);
     assert_eq!(nodes[0].location.to_string(), "$");
     assert_eq!(nodes[0].value, &value);
+}
+
+/// The first index of a query on one node selects that node.
+#[test]
+fn select_in_maps_the_first_index_to_the_node() {
+    let value = document(r#"{"a": [{"b": 1}, {"b": 2}]}"#);
+    let nodes = selected("$['a'][1]", &value);
+    let node = &nodes[0];
+
+    let child = Query::parse("$[0]['b']").expect("the query parses");
+    assert_eq!(paths(&child.select_in(node)), &["$['a'][1]['b']"]);
+    for text in ["$[*]", "$[-1]"] {
+        let query = Query::parse(text).expect("the query parses");
+        assert_eq!(paths(&query.select_in(node)), &["$['a'][1]"], "{text}");
+    }
+    for text in ["$[1]", "$['a']", "$"] {
+        let query = Query::parse(text).expect("the query parses");
+        assert!(query.select_in(node).is_empty(), "{text}");
+    }
+}
+
+/// A descendant query starts at the node, and not at the root of its tree.
+#[test]
+fn select_in_descendants_start_at_the_node() {
+    let value = document(r#"{"a": {"b": {"b": 1}}, "b": 0}"#);
+    let nodes = selected("$['a']", &value);
+    let node = &nodes[0];
+
+    let query = Query::parse("$..['b']").expect("the query parses");
+    assert_eq!(
+        paths(&query.select_in(node)),
+        &["$['a']['b']", "$['a']['b']['b']"]
+    );
+}
+
+/// A filter of the first segment tests the node, and the union removes a
+/// repeated location.
+#[test]
+fn select_in_filters_test_the_node() {
+    let value = document(r#"{"h": {"algorithm": "SHA-256", "value": "x"}}"#);
+    let nodes = selected("$['h']", &value);
+    let node = &nodes[0];
+
+    let matching =
+        Query::parse("$[?@['algorithm'] == 'SHA-256']['value']").expect("the query parses");
+    assert_eq!(paths(&matching.select_in(node)), &["$['h']['value']"]);
+    let other = Query::parse("$[?@['algorithm'] == 'SHA-512']['value']").expect("the query parses");
+    assert!(other.select_in(node).is_empty());
+
+    let first = Query::parse("$[0]['value']").expect("the query parses");
+    let second = Query::parse("$[*]['value']").expect("the query parses");
+    assert_eq!(
+        paths(&select_union_in(&[first, second], node)),
+        &["$['h']['value']"]
+    );
 }
 
 /// A scalar has no child, and an empty container has no child.
