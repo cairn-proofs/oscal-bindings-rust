@@ -37,12 +37,12 @@ const RESULTS_PATH: &str = "target/corpus-results.json";
 /// without a literal package version, and a tag that differs from the version
 /// are errors. The caller exits with code 1 for each error.
 pub fn check_tag(tag: &str, manifest: &str) -> Result<String, String> {
-    if !tag.starts_with('v') {
+    let Some(tag_version) = tag.strip_prefix('v') else {
         return Err(format!("the tag {tag} does not start with v"));
-    }
+    };
     let version =
         package_version(manifest).ok_or_else(|| "Cargo.toml has no package version".to_string())?;
-    if tag != format!("v{version}") {
+    if tag_version != version {
         return Err(format!(
             "the tag {tag} is not v{version}, the version of Cargo.toml"
         ));
@@ -121,18 +121,15 @@ pub fn check_results(text: Option<&str>) -> Result<String, String> {
 /// `member` is the member name. The error names it when the member is absent,
 /// is not an array, or holds a value that is not a string.
 fn string_member<'a>(value: &'a Value, member: &str) -> Result<Vec<&'a str>, String> {
-    let values = value.get(member).and_then(Value::as_array).ok_or_else(|| {
-        format!("{RESULTS_PATH} is not a corpus result: {member} is not an array of strings")
-    })?;
+    let invalid =
+        || format!("{RESULTS_PATH} is not a corpus result: {member} is not an array of strings");
+    let values = value
+        .get(member)
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
     values
         .iter()
-        .map(|value| {
-            value.as_str().ok_or_else(|| {
-                format!(
-                    "{RESULTS_PATH} is not a corpus result: {member} is not an array of strings"
-                )
-            })
-        })
+        .map(|value| value.as_str().ok_or_else(invalid))
         .collect()
 }
 
