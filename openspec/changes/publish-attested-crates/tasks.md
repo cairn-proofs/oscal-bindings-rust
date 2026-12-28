@@ -55,12 +55,12 @@ this change. Do not stage them.
 
 ## 4. Pull request 1 and the dry run
 
-- [ ] 4.1 Commit the files of groups 1 to 3 and `openspec/changes/publish-attested-crates/`.
+- [x] 4.1 Commit the files of groups 1 to 3 and `openspec/changes/publish-attested-crates/`.
   Stage only the hunks of this change in `AGENTS.md`, and do not stage `.gitignore`. The
   pre-commit hook must pass. Push the branch and open a pull request with
   `gh pr create --base main`, with the body `Part of #28. Part of #1.` and a summary of the
   change. Verify that `gh pr view --json url` prints its URL.
-- [ ] 4.2 Wait with `gh pr checks --watch` until each check of `ci.yml` (the four `test` jobs,
+- [x] 4.2 Wait with `gh pr checks --watch` until each check of `ci.yml` (the four `test` jobs,
   `lint` and `surface`) passes. Fix each failure on the branch and push again.
 - [ ] 4.3 Merge with `gh pr merge --merge`. Verify that the run of `release.yml` for the merge
   commit on `main` passes (`gh run list --workflow release.yml --branch main --limit 1`), that the
