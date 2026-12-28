@@ -1,0 +1,220 @@
+name: Release
+
+# The jobs run in this order: gate, package, publish. A failed job stops every later job. A tag
+# run publishes only after the full corpus passes, the tag matches Cargo.toml, and the tagged
+# commit is on main. The published file is attested before the upload and compared with the
+# crates.io checksum after it. A push to main runs the same checks and a dry run only: it creates
+# no attestation and uploads nothing.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  OSCAL_SPECS_ARCHIVE: ${{ github.workspace }}/.cache/oscal-bindings-specs.tar.gz
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Check the release tag
+        if: github.ref_type == 'tag'
+        run: cargo +stable xtask release-tag "$GITHUB_REF_NAME"
+      - run: mise run archive
+      - name: Run the full workspace test suite
+        env:
+          OSCAL_CORPUS_CASES: ""
+        run: cargo +stable test --workspace --locked
+      - name: Check the corpus result
+        run: cargo +stable xtask release-results
+      - run: mise run check-binding
+
+  package:
+    needs: gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Check that the tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "the tagged commit $GITHUB_SHA is not on main" >&2
+            exit 1
+          fi
+      - name: Package the crate
+        id: package
+        run: |
+          cargo +stable package --locked -p oscal-bindings
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          crate="target/package/oscal-bindings-$version.crate"
+          if [ ! -f "$crate" ]; then
+            echo "the package step did not write $crate" >&2
+            exit 1
+          fi
+          digest=$(sha256sum "$crate" | cut -d ' ' -f 1)
+          printf '%s  %s\n' "$digest" "$crate"
+          printf 'path=%s\ndigest=%s\n' "$crate" "$digest" >> "$GITHUB_OUTPUT"
+      - name: Attest the crate
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.package.outputs.path }}
+      - name: Upload the crate artifact
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crate
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Download the attested crate
+        if: github.ref_type == 'tag'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crate
+          path: target/attested-crate
+      - name: Rebuild and compare the crate
+        id: rebuilt
+        if: github.ref_type == 'tag'
+        run: |
+          cargo +stable package --locked -p oscal-bindings
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          rebuilt="target/package/oscal-bindings-$version.crate"
+          attested="target/attested-crate/oscal-bindings-$version.crate"
+          new_digest=$(sha256sum "$rebuilt" | cut -d ' ' -f 1)
+          attested_digest=$(sha256sum "$attested" | cut -d ' ' -f 1)
+          if [ "$new_digest" != "$attested_digest" ]; then
+            echo "the rebuilt crate has sha256 $new_digest, the attested file has $attested_digest" >&2
+            exit 1
+          fi
+          printf 'digest=%s\n' "$attested_digest" >> "$GITHUB_OUTPUT"
+      - name: Check whether crates.io has the version
+        id: registry
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          body="$RUNNER_TEMP/crates-io-version.json"
+          http=$(curl -sS -o "$body" -w '%{http_code}' \
+            -H 'User-Agent: oscal-bindings-rust release workflow (https://github.com/cairn-proofs/oscal-bindings-rust)' \
+            "https://crates.io/api/v1/crates/oscal-bindings/$version")
+          case "$http" in
+            200)
+              echo "crates.io has oscal-bindings $version; nothing to upload"
+              printf 'upload=false\n' >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              printf 'upload=true\n' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "crates.io returned HTTP $http for oscal-bindings $version" >&2
+              exit 1
+              ;;
+          esac
+      - name: Authenticate to crates.io
+        id: auth
+        if: github.ref_type == 'tag' && steps.registry.outputs.upload == 'true'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish the crate
+        if: github.ref_type == 'tag' && steps.registry.outputs.upload == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo +stable publish --locked -p oscal-bindings
+      - name: Compare the registry checksum with the attested digest
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.registry.outputs.version }}
+          ATTESTED_DIGEST: ${{ steps.rebuilt.outputs.digest }}
+        run: |
+          url="https://crates.io/api/v1/crates/oscal-bindings/$VERSION"
+          body="$RUNNER_TEMP/crates-io-version.json"
+          last_status=000
+          attempt=0
+          while [ "$attempt" -lt 10 ]; do
+            if http=$(curl -sS -o "$body" -w '%{http_code}' \
+              -H 'User-Agent: oscal-bindings-rust release workflow (https://github.com/cairn-proofs/oscal-bindings-rust)' \
+              "$url"); then
+              last_status=$http
+            else
+              last_status=000
+            fi
+            checksum=
+            if [ "$last_status" = 200 ]; then
+              checksum=$(jq -er '.version.checksum | strings' "$body" 2>/dev/null) || checksum=
+            fi
+            if [ -n "$checksum" ]; then
+              if [ "$checksum" != "$ATTESTED_DIGEST" ]; then
+                echo "crates.io has $checksum for $VERSION, the attested file has $ATTESTED_DIGEST" >&2
+                exit 1
+              fi
+              printf 'crates.io checksum %s matches the attested file %s\n' "$checksum" "$ATTESTED_DIGEST"
+              exit 0
+            fi
+            attempt=$((attempt + 1))
+            if [ "$attempt" -lt 10 ]; then
+              sleep 15
+            fi
+          done
+          echo "crates.io gave no checksum for $VERSION after 10 tries; last HTTP status $last_status" >&2
+          exit 1
+      - name: Verify the published crate
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.registry.outputs.version }}
+        run: |
+          crate="$RUNNER_TEMP/oscal-bindings-$VERSION.crate"
+          curl -fsSL -o "$crate" \
+            "https://static.crates.io/crates/oscal-bindings/oscal-bindings-$VERSION.crate"
+          gh attestation verify "$crate" \
+            --repo cairn-proofs/oscal-bindings-rust \
+            --signer-workflow cairn-proofs/oscal-bindings-rust/.github/workflows/release.yml \
+            --source-ref "refs/tags/v$VERSION"
+      - name: Dry-run the publication
+        if: github.ref_type != 'tag'
+        run: cargo +stable publish --locked -p oscal-bindings --dry-run

@@ -103,6 +103,22 @@ graph LR
 The `msrv` toolchain is read from `rust-version` in `Cargo.toml`. Actions are pinned by commit sha. A daily
 `pin-move-check` run opens an issue when the store has a newer release.
 
+## Release (`.github/workflows/release.yml`)
+
+```mermaid
+graph LR
+    Trigger["push to main, push tag v*"] --> Gate
+    Gate["gate: tag, full tests, corpus result, binding checker"] --> Package
+    Package["package: main ancestry, cargo package, attest, artifact"] --> Publish
+    Publish["publish: rebuild, trusted publishing, checksum, consumer check"]
+```
+
+A push to `main` runs the gate and `cargo publish --dry-run` only. A tag run checks that the tag matches
+`Cargo.toml` and that the tagged commit is on `main`, attests the `.crate` file, and publishes it with crates.io
+trusted publishing. The jobs run in order, and a failure stops the later jobs. `docs/provenance.md` gives the
+consumer check. A failed step after the upload is safe to re-run, because the publish job skips an upload when
+crates.io already has the version.
+
 ## Change process (OpenSpec)
 
 Changes live in `openspec/changes/<name>/` (`proposal.md`, `design.md`, `tasks.md`, optional delta specs) and move to

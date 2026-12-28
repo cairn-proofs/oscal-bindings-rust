@@ -164,6 +164,8 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`, and the counting allocator of the benchmarks. |
 | `xtask/src/requirements.rs` | The test scanner, the derivation of `requirements`, and the record writer. |
 | `xtask/src/surface.rs` | The reader of the public-api listing and the surface check. |
+| `xtask/src/release.rs`, `release/tests.rs` | The tag and corpus-result checks of the release gate, and their tests. |
+| `.github/workflows/release.yml` | The tag release workflow and the dry run on `main`. |
 | `xtask/src/generate.rs`, `generate/tests.rs` | The generator of `src/v1/model/`, its unit tests and its archive tests. |
 | `xtask/src/headers.rs` | The license header text, the path classes, the check and the fix mode. |
 | `xtask/tests/record.rs` | The test that runs the binding checker of the pinned archive. |
@@ -171,6 +173,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `conformance/expected-failures.txt` | The expected failures of this binding, one case identifier and a reason on each line (VER-007). |
 | `conformance/not-offered.txt` | The conditional requirements that this binding does not offer, one identifier and a reason on each line. |
 | `openspec/traceability.json`, `docs/conformance.md` | Record and its report. The checker with `--write` refreshes `badge` and the report. |
+| `docs/provenance.md` | The consumer check of a released crate and the provenance statement of `0.0.0`. |
 | `docs/limits.md` | Every documented limit. A limit that is not in this table does not exist. |
 
 ### Repo-specific rules
