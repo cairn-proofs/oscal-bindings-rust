@@ -65,6 +65,28 @@ fn repo_root() -> &'static Path {
         .expect("the xtask manifest directory has a parent")
 }
 
+/// The version of the `oscal-bindings` package in `Cargo.lock`.
+///
+/// The lock file is an independent source from `Cargo.toml`, which the binary
+/// reads, so the test fails when the two files disagree.
+fn locked_version() -> String {
+    let lock = fs::read_to_string(repo_root().join("Cargo.lock")).expect("Cargo.lock is read");
+    let mut in_package = false;
+    for line in lock.lines() {
+        if line == "[[package]]" {
+            in_package = false;
+        } else if line == r#"name = "oscal-bindings""# {
+            in_package = true;
+        } else if in_package {
+            if let Some(rest) = line.strip_prefix("version = \"") {
+                let (version, _) = rest.split_once('"').expect("the version ends with a quote");
+                return version.to_string();
+            }
+        }
+    }
+    panic!("Cargo.lock has no oscal-bindings package version");
+}
+
 #[test]
 fn no_subcommand_prints_usage_and_exits_2() {
     let output = xtask().output().expect("the xtask binary runs");
@@ -291,5 +313,97 @@ fn headers_on_the_repository_passes() {
         stdout(&output).contains("license headers: ok ("),
         "{}",
         stdout(&output)
+    );
+}
+
+/// A tag with the package version exits 0 and names both values (REL-001.01).
+#[test]
+fn release_tag_with_the_package_version_exits_0() {
+    let version = locked_version();
+    let output = xtask()
+        .args(["release-tag", &format!("v{version}")])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains(&format!(
+            "the tag v{version} matches the version {version} of Cargo.toml"
+        )),
+        "{}",
+        stdout(&output)
+    );
+}
+
+/// A tag without `v` exits 1 and names the tag (REL-001.02).
+#[test]
+fn release_tag_without_v_exits_1() {
+    let output = xtask()
+        .args(["release-tag", "0.1.0"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output).trim(),
+        "the tag 0.1.0 does not start with v"
+    );
+}
+
+/// A tag with another version exits 1 and names both values (REL-001.02).
+#[test]
+fn release_tag_with_another_version_exits_1_and_names_both_values() {
+    let version = locked_version();
+    let output = xtask()
+        .args(["release-tag", "v0.0.0-not-the-version"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output).trim(),
+        format!("the tag v0.0.0-not-the-version is not v{version}, the version of Cargo.toml")
+    );
+}
+
+/// `release-tag` without a tag prints the usage and exits 2.
+#[test]
+fn release_tag_without_a_tag_prints_usage_and_exits_2() {
+    let output = xtask()
+        .arg("release-tag")
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("cargo xtask release-tag <tag>"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// `release-tag` with an extra argument prints the usage and exits 2.
+#[test]
+fn release_tag_with_an_extra_argument_prints_usage_and_exits_2() {
+    let output = xtask()
+        .args(["release-tag", "v0.1.0", "extra"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("cargo xtask release-tag <tag>"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// `release-results` with an argument prints the usage and exits 2.
+#[test]
+fn release_results_with_an_argument_prints_usage_and_exits_2() {
+    let output = xtask()
+        .args(["release-results", "extra"])
+        .output()
+        .expect("the xtask binary runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("cargo xtask release-results"),
+        "{}",
+        stderr(&output)
     );
 }

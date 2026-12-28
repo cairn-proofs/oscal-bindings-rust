@@ -25,7 +25,7 @@ this change. Do not stage them.
   `openspec/traceability.json` gives SRF-022 the status `implemented`, that
   `docs/conformance.md` lists SRF-022 under `implemented (78)` and shows `not-implemented (79)`,
   and that `mise run check-binding` prints `binding check: ok`.
-- [ ] 1.6 Verify that `cargo fmt --all --check` and
+- [x] 1.6 Verify that `cargo fmt --all --check` and
   `cargo clippy --workspace --all-targets --locked -- -D warnings` pass.
 
 ## 2. The release workflow
@@ -68,7 +68,7 @@ this change. Do not stage them.
 
 ## 5. The negative run
 
-- [ ] 5.1 Do the negative run of design decision 8, item 2: create the branch
+- [x] 5.1 Do the negative run of design decision 8, item 2: create the branch
   `release-negative-check` from `origin/main`, set the version `0.1.0-negative.1` in `Cargo.toml`
   and `Cargo.lock`, run `cargo update -p oscal-bindings --offline`, and make the adapter of
   `src/v1/corpus/round_trip.rs` return the forced error. Commit through the pre-commit hook. Push
@@ -108,18 +108,18 @@ this change. Do not stage them.
   `Cargo.toml`, run `cargo update -p oscal-bindings --offline`, set `oscal-bindings = "0.1"` in
   "Installation" of `README.md`, add the output of task 6.2 to `docs/provenance.md` as the
   example, and add that `0.0.0` is yanked. Verify that `cargo xtask release-tag v0.1.0` exits 0.
-- [ ] 7.2 Commit through the pre-commit hook, push the branch, and open a pull request with the body
+- [x] 7.2 Commit through the pre-commit hook, push the branch, and open a pull request with the body
   `Closes #28. Part of #1.` Wait with `gh pr checks --watch` until each check of `ci.yml` passes.
-- [ ] 7.3 Merge with `gh pr merge --merge`. Verify that the dry run of `release.yml` for the merge
+- [x] 7.3 Merge with `gh pr merge --merge`. Verify that the dry run of `release.yml` for the merge
   commit on `main` passes.
-- [ ] 7.4 Push the tag `v0.1.0` on the merge commit of pull request 2. Verify that each job of its
+- [x] 7.4 Push the tag `v0.1.0` on the merge commit of pull request 2. Verify that each job of its
   `release.yml` run passes, and that the crates.io API gives `0.1.0` with the checksum that the
   `package` job printed.
-- [ ] 7.5 Run the commands of `docs/provenance.md` for `0.1.0` in an empty temporary directory.
+- [x] 7.5 Run the commands of `docs/provenance.md` for `0.1.0` in an empty temporary directory.
   Verify that the check passes and gives the repository and the commit of `v0.1.0`.
 
 ## 8. The yank of 0.0.0
 
-- [ ] 8.1 Run `cargo yank --version 0.0.0 oscal-bindings` on the maintainer machine. Verify that
+- [x] 8.1 Run `cargo yank --version 0.0.0 oscal-bindings` on the maintainer machine. Verify that
   `https://crates.io/api/v1/crates/oscal-bindings/0.0.0` gives `"yanked": true`, and that
   `0.1.0-rc.1` and `0.1.0` give `"yanked": false`.
