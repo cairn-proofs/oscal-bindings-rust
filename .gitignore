@@ -8,3 +8,5 @@
 
 .worktrees
 .kiro/settings/lsp.json
+.agents/tasks
+.agents/reviews

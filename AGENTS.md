@@ -1,3 +1,5 @@
+Specs of the stores under `references:` in `openspec/config.yaml` are part of the requirements. Run `openspec context`
+to list them and `openspec show <id> --type spec --store <store-id>` to read one.
 <!-- BEGIN oscal-bindings-specs -->
 ## OSCAL bindings contract store
 
