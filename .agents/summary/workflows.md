@@ -110,12 +110,13 @@ graph LR
     Trigger["push to main, push tag v*"] --> Gate
     Gate["gate: tag, full tests, corpus result, binding checker"] --> Package
     Package["package: main ancestry, cargo package, attest, artifact"] --> Publish
-    Publish["publish: rebuild, trusted publishing, checksum, consumer check"]
+    Publish["publish: rebuild, trusted publishing, checksum, consumer check"] --> ReleasePage
+    ReleasePage["release-page: GitHub release page with the attested crate"]
 ```
 
 A push to `main` runs the gate and `cargo publish --dry-run` only. A tag run checks that the tag matches
 `Cargo.toml` and that the tagged commit is on `main`, attests the `.crate` file, and publishes it with crates.io
-trusted publishing. The jobs run in order, and a failure stops the later jobs. `docs/provenance.md` gives the
+trusted publishing, and then creates the GitHub release page. The jobs run in order, and a failure stops the later jobs. `docs/provenance.md` gives the
 consumer check. A failed step after the upload is safe to re-run, because the publish job skips an upload when
 crates.io already has the version.
 

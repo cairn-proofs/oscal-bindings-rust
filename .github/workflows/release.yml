@@ -1,10 +1,11 @@
 name: Release
 
-# The jobs run in this order: gate, package, publish. A failed job stops every later job. A tag
-# run publishes only after the full corpus passes, the tag matches Cargo.toml, and the tagged
-# commit is on main. The published file is attested before the upload and compared with the
-# crates.io checksum after it. A push to main runs the same checks and a dry run only: it creates
-# no attestation and uploads nothing.
+# The jobs run in this order: gate, package, publish, release-page. A failed job stops every later
+# job. A tag run publishes only after the full corpus passes, the tag matches Cargo.toml, and the
+# tagged commit is on main. The published file is attested before the upload and compared with the
+# crates.io checksum after it. After the checks of the published file pass, a tag run creates the
+# GitHub release page with the attested file. A push to main runs the same checks and a dry run
+# only: it creates no attestation, uploads nothing and creates no release page.
 
 on:
   push:
@@ -218,3 +219,41 @@ jobs:
       - name: Dry-run the publication
         if: github.ref_type != 'tag'
         run: cargo +stable publish --locked -p oscal-bindings --dry-run
+
+  release-page:
+    needs: publish
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the attested crate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crate
+          path: attested-crate
+      - name: Create the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "the release page for $TAG exists; nothing to create"
+            exit 0
+          fi
+          version="${TAG#v}"
+          crate="attested-crate/oscal-bindings-$version.crate"
+          digest=$(sha256sum "$crate" | cut -d ' ' -f 1)
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            printf 'The crate `oscal-bindings` %s, built and published from CI by `release.yml`.\n\n' "$version"
+            printf '1. crates.io: https://crates.io/crates/oscal-bindings/%s\n' "$version"
+            printf '2. The attached `.crate` file has the sha256 `%s`, the same value that crates.io gives.\n' "$digest"
+            printf '3. To check the file, run the command in [docs/provenance.md](https://github.com/%s/blob/%s/docs/provenance.md).\n' "$GH_REPO" "$TAG"
+          } > "$notes"
+          flags=(--verify-tag --title "$TAG" --notes-file "$notes")
+          case "$version" in
+            *-*) flags+=(--prerelease) ;;
+          esac
+          gh release create "$TAG" "$crate" "${flags[@]}"
