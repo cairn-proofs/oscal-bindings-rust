@@ -20,6 +20,8 @@ src/v1/facade.rs      DocumentFacade, DocumentBody and AssessmentPeriod
 src/v1/facade/tests.rs  the scenario and synthetic-document tests of the facade
 src/v1/parse.rs       parse, is_valid, parse_file and the eight typed parsers
 src/v1/parse/tests.rs  the scenario-vector tests, the corpus tests and the 50 MiB test of parsing
+src/v1/parse/report.rs  Report and the ten report forms of PRS-031
+src/v1/parse/report/tests.rs  the scenario tests of the report forms
 src/v1/serialize.rs   the Document trait and the text and byte serialization operations
 src/v1/serialize/tests.rs  the canonical-form, key, null and output-path tests
 src/v1/error.rs       Category, Error, Entry, Version and their unit tests
@@ -67,6 +69,9 @@ src/v1/corpus/round_trip.rs  the adapter of the round-trip operation
 src/v1/corpus/parse.rs  the adapter of the parse operation
 src/v1/corpus/parse_typed.rs  the adapter of the parse-typed operation
 src/v1/corpus/parse_file.rs  the adapter of the parse-file operation
+src/v1/corpus/parse_report.rs  the adapter of the parse-report operation
+src/v1/corpus/parse_report_file.rs  the adapter of the parse-report-file operation
+src/v1/corpus/parse_report_typed.rs  the adapter of the parse-report-typed operation
 src/v1/corpus/assessment_period.rs  the adapter of the assessment-period operation
 src/v1/corpus/facade.rs  the adapter of the facade operation
 src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run

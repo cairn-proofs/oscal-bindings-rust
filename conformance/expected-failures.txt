@@ -274,16 +274,6 @@ resolve-profile/as-is-kept-subgroup not run: no adapter for resolve-profile
 resolve-profile/order-supplementary not run: no adapter for resolve-profile
 resolve-profile/nested-order not run: no adapter for resolve-profile
 resolve-profile/descending-equal-id not run: no adapter for resolve-profile
-parse-report/constraint-failures not run: no adapter for parse-report
-parse-report/constraint-failures-bytes not run: no adapter for parse-report
-parse-report/conformant not run: no adapter for parse-report
-parse-report/unknown-field-top not run: no adapter for parse-report
-parse-report/not-json not run: no adapter for parse-report
-parse-report/oscal-version-major-2 not run: no adapter for parse-report
-parse-report-file/constraint-failures not run: no adapter for parse-report-file
-parse-report-file/missing-file not run: no adapter for parse-report-file
-parse-report-typed/constraint-failures not run: no adapter for parse-report-typed
-parse-report-typed/wrong-document-type not run: no adapter for parse-report-typed
 yaml-parse-report/constraint-failures not run: the binding offers no YAML
 yaml-parse-report/constraint-failures-bytes not run: the binding offers no YAML
 yaml-parse-report/unknown-field not run: the binding offers no YAML

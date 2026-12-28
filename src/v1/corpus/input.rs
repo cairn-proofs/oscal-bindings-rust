@@ -32,9 +32,15 @@ use crate::v1::json::read;
 use crate::v1::parse::{
     parse_assessment_plan, parse_assessment_results, parse_catalog, parse_component_definition,
     parse_mapping_collection, parse_plan_of_action_and_milestones, parse_profile,
-    parse_system_security_plan,
+    parse_report_assessment_plan, parse_report_assessment_results, parse_report_catalog,
+    parse_report_component_definition, parse_report_mapping_collection,
+    parse_report_plan_of_action_and_milestones, parse_report_profile,
+    parse_report_system_security_plan, parse_system_security_plan,
 };
-use crate::v1::{Category, Error, OSCAL_RELEASE, serialize_bytes};
+use crate::v1::{Category, Document, Entry, Error, OSCAL_RELEASE, Report, serialize_bytes};
+
+/// The serialized document and entries of a successful report operation.
+type ReportResult = Result<(Vec<u8>, Vec<Entry>), Error>;
 
 /// The category names of the corpus and their error categories.
 ///
@@ -340,6 +346,91 @@ pub(crate) fn typed(key: &str, text: &str) -> Result<Result<Vec<u8>, Error>, Str
         _ => return Err(format!("unknown document type {key}")),
     };
     Ok(result)
+}
+
+/// Runs the typed report form of `key` on `text` and serializes its document.
+///
+/// An unknown key is an adapter error. A report failure stays in the inner
+/// result, so the caller can inspect its category. A report that holds a
+/// document gives the serialized bytes and the constraint entries.
+pub(crate) fn typed_report(key: &str, text: &str) -> Result<ReportResult, String> {
+    let result = match key {
+        "assessment-plan" => parse_report_assessment_plan(text).map(report_parts),
+        "assessment-results" => parse_report_assessment_results(text).map(report_parts),
+        "catalog" => parse_report_catalog(text).map(report_parts),
+        "component-definition" => parse_report_component_definition(text).map(report_parts),
+        "mapping-collection" => parse_report_mapping_collection(text).map(report_parts),
+        "plan-of-action-and-milestones" => {
+            parse_report_plan_of_action_and_milestones(text).map(report_parts)
+        }
+        "profile" => parse_report_profile(text).map(report_parts),
+        "system-security-plan" => parse_report_system_security_plan(text).map(report_parts),
+        _ => return Err(format!("unknown document type {key}")),
+    };
+    Ok(result)
+}
+
+/// Splits a report into the serialized document and the entries.
+pub(crate) fn report_parts<D: Document>(report: Report<D>) -> (Vec<u8>, Vec<Entry>) {
+    let (document, entries) = report.into_parts();
+    (serialize_bytes(&document), entries)
+}
+
+/// Checks the result of a report form against the case.
+///
+/// A case with `expected-category` passes when the result is an error of that
+/// category. Any other case passes when the result holds the expected
+/// constraint entries and the document whose canonical form is the expected
+/// file. The function returns an error message for each mismatch and never
+/// panics.
+pub(crate) fn check_report(
+    case: &Case<'_>,
+    archive: &Archive,
+    result: ReportResult,
+) -> Result<(), String> {
+    if case.expected.contains(&"expected-category") {
+        return match result {
+            Ok(_) => Err(format!("{}: the report form succeeds", case.id)),
+            Err(error) => check_category(&error, expected_category(case)?),
+        };
+    }
+
+    let (bytes, entries) =
+        result.map_err(|error| format!("{}: the report form fails: {error}", case.id))?;
+
+    let mut actual = Vec::with_capacity(entries.len());
+    for entry in &entries {
+        let Some(id) = entry.id() else {
+            return Err(format!(
+                "{}: the entry at {} has no id",
+                case.id,
+                entry.location()
+            ));
+        };
+        actual.push((id, entry.location(), entry.departure()));
+    }
+    let mut expected = constraints(case, "expected-constraints")?;
+    actual.sort_unstable();
+    expected.sort_unstable();
+    if actual != expected {
+        return Err(format!(
+            "{}: constraints {actual:?} differ from {expected:?}",
+            case.id
+        ));
+    }
+
+    let expected_name = string(case, "expected")?;
+    let expected_path = format!("corpus/{OSCAL_RELEASE}/{expected_name}");
+    let expected_bytes = archive
+        .file(&expected_path)
+        .ok_or_else(|| format!("{}: the archive has no {expected_path}", case.id))?;
+    if canonical(&bytes)? != canonical(expected_bytes)? {
+        return Err(format!(
+            "{}: the serialized document differs from {expected_name}",
+            case.id
+        ));
+    }
+    Ok(())
 }
 
 /// Returns the canonical JSON form of `bytes`, or an adapter error.

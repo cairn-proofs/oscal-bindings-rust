@@ -43,6 +43,9 @@ mod facade;
 pub(crate) mod input;
 mod parse;
 mod parse_file;
+mod parse_report;
+mod parse_report_file;
+mod parse_report_typed;
 mod parse_typed;
 mod round_trip;
 
@@ -198,8 +201,9 @@ pub(crate) struct Adapter {
 /// [`OPERATIONS`].
 ///
 /// The adapters run the round-trip, parse, typed parse, file parse,
-/// assessment-period, and facade cases. An operation issue adds one module
-/// below `src/v1/corpus/` and one entry here.
+/// assessment-period, facade, `parse-report`, `parse-report-file`, and
+/// `parse-report-typed` cases. An operation issue adds one module below
+/// `src/v1/corpus/` and one entry here.
 pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[
     ("round-trip", round_trip::ADAPTER),
     ("parse", parse::ADAPTER),
@@ -207,6 +211,9 @@ pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[
     ("parse-file", parse_file::ADAPTER),
     ("assessment-period", assessment_period::ADAPTER),
     ("facade", facade::ADAPTER),
+    ("parse-report", parse_report::ADAPTER),
+    ("parse-report-file", parse_report_file::ADAPTER),
+    ("parse-report-typed", parse_report_typed::ADAPTER),
 ];
 
 /// The result of the selection and the run of one case.

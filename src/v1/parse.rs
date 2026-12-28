@@ -29,7 +29,6 @@
 //! same parse operation before they compare the document type, so an invalid
 //! document gives the same parse error in each operation.
 
-use std::io::ErrorKind;
 use std::path::Path;
 
 use super::codec;
@@ -42,6 +41,15 @@ use super::model::{
 };
 use super::schema;
 use super::{Category, Entry, Error, OSCAL_RELEASE, Version};
+
+mod report;
+
+pub use report::{
+    Report, parse_report, parse_report_assessment_plan, parse_report_assessment_results,
+    parse_report_catalog, parse_report_component_definition, parse_report_file,
+    parse_report_mapping_collection, parse_report_plan_of_action_and_milestones,
+    parse_report_profile, parse_report_system_security_plan,
+};
 
 /// Parses an OSCAL document from JSON text or bytes.
 ///
@@ -70,23 +78,7 @@ pub fn parse(input: impl AsRef<[u8]>) -> Result<OscalDocument, Error> {
 /// (PRS-002 and ERR-012).
 pub fn parse_file(path: impl AsRef<Path>) -> Result<OscalDocument, Error> {
     let path = path.as_ref();
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Err(Error::new(
-                Category::NotFound,
-                format!("the file does not exist: {}", path.display()),
-            )
-            .with_path(path));
-        }
-        Err(error) => {
-            return Err(Error::new(
-                Category::Read,
-                format!("the file cannot be read: {}: {error}", path.display()),
-            )
-            .with_path(path));
-        }
-    };
+    let bytes = read_file(path)?;
     read_document(&bytes)
         .map(|(document, _)| document)
         .map_err(|error| error.with_path(path))
@@ -238,14 +230,47 @@ pub fn is_valid(input: impl AsRef<[u8]>) -> bool {
 /// except an error that already has a limit property. Reader errors return
 /// before the declared version is known and have no version.
 fn read_document(input: &[u8]) -> Result<(OscalDocument, Option<Version>), Error> {
+    let (tree, version) = checked_tree(input)?;
+    check_constraints(&tree).map_err(|error| with_version_property(error, &version))?;
+    let document = codec::decode(&tree).map_err(|error| with_version_property(error, &version))?;
+    Ok((document, version))
+}
+
+/// Reads the JSON tree and checks it against the vendored schema.
+///
+/// The returned version property is `Some` only when the declared
+/// `metadata.oscal-version` differs from [`OSCAL_RELEASE`]. It goes on a schema
+/// error unless that error already has a limit property. A reader error
+/// returns before the declared version is known and has no version.
+fn checked_tree(input: &[u8]) -> Result<(Value, Option<Version>), Error> {
     let tree = json::read(input)?;
     let version = schema::declared_version(&tree)
         .filter(|declared| *declared != OSCAL_RELEASE)
         .map(Version::new);
     schema::check(&tree).map_err(|error| with_version_property(error, &version))?;
-    check_constraints(&tree).map_err(|error| with_version_property(error, &version))?;
-    let document = codec::decode(&tree).map_err(|error| with_version_property(error, &version))?;
-    Ok((document, version))
+    Ok((tree, version))
+}
+
+/// Reads the file at `path` into bytes.
+///
+/// A missing file gives [`Category::NotFound`] with the message
+/// `the file does not exist: <path>`. Any other read failure gives
+/// [`Category::Read`] with the message
+/// `the file cannot be read: <path>: <I/O error>`. Both carry `path`.
+fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Error::new(
+            Category::NotFound,
+            format!("the file does not exist: {}", path.display()),
+        )
+        .with_path(path)),
+        Err(error) => Err(Error::new(
+            Category::Read,
+            format!("the file cannot be read: {}: {error}", path.display()),
+        )
+        .with_path(path)),
+    }
 }
 
 /// Checks `tree` against the vendored constraint manifest.
@@ -260,17 +285,31 @@ fn read_document(input: &[u8]) -> Result<(OscalDocument, Option<Version>), Error
 /// vendored manifest enforces that each reportable entry has one (`NO_ID`),
 /// so the panic is a defect of the manifest, not a result for a caller.
 fn check_constraints(tree: &Value) -> Result<(), Error> {
-    let manifest = constraint::vendored();
-    let failures = manifest.check(&constraint::Input::Document(tree));
-    if failures.is_empty() {
+    let entries = constraint_entries(tree);
+    if entries.is_empty() {
         return Ok(());
     }
-    let count = failures.len();
+    let count = entries.len();
     let message = format!(
         "the input does not meet the OSCAL {OSCAL_RELEASE} constraint manifest: {count} {}",
         if count == 1 { "failure" } else { "failures" }
     );
-    let entries = failures
+    Err(Error::new(Category::Parse, message).with_entries(entries))
+}
+
+/// Returns one structured entry for each failure of the constraint check.
+///
+/// The order is the order of the check. An accepted document gives an empty
+/// vector. The entries are complete and have no limit (PRS-015, PRS-029,
+/// PRS-006, PRS-012). A report form and a parse error share this function, so
+/// their entries are equal for the same failure.
+///
+/// Panics when a failure names an entry that has no `id`, under the same
+/// condition as [`check_constraints`].
+fn constraint_entries(tree: &Value) -> Vec<Entry> {
+    let manifest = constraint::vendored();
+    let failures = manifest.check(&constraint::Input::Document(tree));
+    failures
         .iter()
         .map(|failure| {
             let manifest_entry = manifest.entry(failure.entry);
@@ -290,8 +329,22 @@ fn check_constraints(tree: &Value) -> Result<(), Error> {
                 None => entry,
             }
         })
-        .collect();
-    Err(Error::new(Category::Parse, message).with_entries(entries))
+        .collect()
+}
+
+/// Reads, checks, and decodes a document for a report form.
+///
+/// The function runs the reader, the schema check and the constraint check in
+/// the order of [`read_document`], but a constraint failure is not an error. It
+/// returns the document, its version property and one entry for each
+/// constraint failure. A schema or decode failure gives the error of the
+/// parse operation with the version property under the conditions of
+/// [`read_document`].
+fn read_report(input: &[u8]) -> Result<(OscalDocument, Option<Version>, Vec<Entry>), Error> {
+    let (tree, version) = checked_tree(input)?;
+    let entries = constraint_entries(&tree);
+    let document = codec::decode(&tree).map_err(|error| with_version_property(error, &version))?;
+    Ok((document, version, entries))
 }
 
 /// Adds `version` to `error` when the conditions of PRS-027 hold.

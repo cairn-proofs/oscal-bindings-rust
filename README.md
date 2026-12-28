@@ -34,7 +34,9 @@ The public API, in the module `oscal_bindings::v1`, is:
   and decodes one document. `parse_file` reads a file, and the eight typed parsers return one document wrapper
   each. `is_valid` returns whether an input parses, and returns false for each parse error. `serialize` writes
   compact OSCAL JSON text, and `serialize_bytes` writes the same JSON as bytes. The sealed `Document` trait covers
-  `OscalDocument` and the eight wrappers.
+  `OscalDocument` and the eight wrappers. `parse_report`, `parse_report_file`, and the eight typed report forms
+  return a `Report` with the document and one `Entry` for each constraint failure, so a constraint failure is not an
+  error for these forms.
 - **Document facade.** `DocumentFacade` wraps an `OscalDocument` or one of the eight document wrappers. Its
   accessors give the wrapper, body, metadata, OSCAL version, and body `uuid`. `DocumentFacade::parse` and
   `DocumentFacade::parse_file` have the same behavior as `parse` and `parse_file`. `assessment_period` reads the
@@ -51,8 +53,9 @@ The crate-private implementation includes:
 
 The [conformance report](docs/conformance.md) gives the status of each requirement. The badge above states the same
 result in one line. The corpus has 632 cases. Adapters run the `round-trip`, `parse`, `parse-typed`, `parse-file`,
-`assessment-period`, and `facade` cases. The other operations wait for their issues. The badge states the expected
-failures, "281 expected failures", for the cases that do not run. [`conformance/expected-failures.txt`](conformance/expected-failures.txt)
+`assessment-period`, `facade`, `parse-report`, `parse-report-file`, and `parse-report-typed` cases. The other
+operations wait for their issues. The badge states the expected failures, "271 expected failures", for the cases
+that do not run. [`conformance/expected-failures.txt`](conformance/expected-failures.txt)
 lists each case with its reason.
 
 ## Installation

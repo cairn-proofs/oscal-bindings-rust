@@ -177,7 +177,10 @@ fn adapters_follow_the_operation_order() {
             "parse-typed",
             "parse-file",
             "assessment-period",
-            "facade"
+            "facade",
+            "parse-report",
+            "parse-report-file",
+            "parse-report-typed"
         ]
     );
     let (_, parse) = ADAPTERS
@@ -185,6 +188,76 @@ fn adapters_follow_the_operation_order() {
         .find(|(name, _)| *name == "parse")
         .expect("the parse adapter is present");
     assert!(parse.expected.contains(&"expected-constraints"));
+    let (_, report) = ADAPTERS
+        .iter()
+        .find(|(name, _)| *name == "parse-report")
+        .expect("the parse-report adapter is present");
+    assert!(report.expected.contains(&"expected-constraints"));
+}
+
+/// The report adapters report a success where the case expects a failure,
+/// and they report a failure, a constraint difference, and a document
+/// difference where the case expects success.
+#[test]
+fn report_adapters_report_mismatches() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let message = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/report-succeeds","operation":"parse-report","input":"documents/valid/catalog.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .expect_err("the report form succeeds");
+    assert!(message.contains("the report form succeeds"), "{message}");
+
+    let message = run_adapter(
+        "parse-report-file",
+        r#"{"id":"synthetic/report-file-succeeds","operation":"parse-report-file","input":"documents/valid/catalog.json","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .expect_err("the report form succeeds");
+    assert!(message.contains("the report form succeeds"), "{message}");
+
+    let message = run_adapter(
+        "parse-report-typed",
+        r#"{"id":"synthetic/report-typed-succeeds","operation":"parse-report-typed","input":"documents/valid/catalog.json","document-type":"catalog","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .expect_err("the report form succeeds");
+    assert!(message.contains("the report form succeeds"), "{message}");
+
+    let message = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/report-fails","operation":"parse-report","input":"documents/invalid/not-json.json","expected":"expected/catalog.json","expected-constraints":[]}"#,
+        &archive,
+    )
+    .expect_err("the report form fails");
+    assert!(message.contains("the report form fails"), "{message}");
+
+    let message = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/constraints","operation":"parse-report","input":"documents/invalid/catalog-controls-without-statement.json","expected":"expected/catalog-controls-without-statement.json","expected-constraints":[]}"#,
+        &archive,
+    )
+    .expect_err("the constraints differ");
+    assert!(
+        message.contains("constraints ") && message.contains(" differ from "),
+        "{message}"
+    );
+
+    let message = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/document","operation":"parse-report","input":"documents/invalid/catalog-controls-without-statement.json","expected":"expected/catalog.json","expected-constraints":[{"id":"oscal-catalog-control-require-statement-when-appropriate","location":"$['catalog']['controls'][0]"},{"id":"oscal-catalog-control-require-statement-when-appropriate","location":"$['catalog']['controls'][1]"},{"id":"oscal-back-matter-resource-prop-published-datatype","location":"$['catalog']['back-matter']['resources'][0]['props'][0]['value']","departure":"D-012"}]}"#,
+        &archive,
+    )
+    .expect_err("the document differs");
+    assert!(
+        message.contains("the serialized document differs from expected/catalog.json"),
+        "{message}"
+    );
+
+    let _ = fs::remove_dir_all(input::inputs_dir());
 }
 
 /// The category check follows the category tree.
@@ -1556,4 +1629,78 @@ fn canonical_reader_reports_bad_json_and_numbers() {
         "{error}"
     );
     assert!(error.contains("1e400"), "{error}");
+}
+
+/// The typed report adapter dispatches each document-type key to its typed
+/// report form.
+///
+/// spec: PRS-031.10
+#[test]
+fn typed_report_adapter_dispatches_each_document_type() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    for key in [
+        "assessment-plan",
+        "assessment-results",
+        "catalog",
+        "component-definition",
+        "mapping-collection",
+        "plan-of-action-and-milestones",
+        "profile",
+        "system-security-plan",
+    ] {
+        let path = format!(
+            "corpus/{}/documents/valid/{key}.json",
+            crate::v1::OSCAL_RELEASE
+        );
+        let bytes = archive
+            .file(&path)
+            .unwrap_or_else(|| panic!("the archive has no {path}"));
+        let text = std::str::from_utf8(bytes).expect("the corpus document is UTF-8");
+        let expected = input::typed(key, text)
+            .expect("the key is known")
+            .expect("the typed parser accepts its document type");
+        let (actual, entries) = input::typed_report(key, text)
+            .expect("the key is known")
+            .expect("the typed report accepts its document type");
+        assert_eq!(
+            input::canonical(&actual).expect("the report document is JSON"),
+            input::canonical(&expected).expect("the parsed document is JSON"),
+            "{key}"
+        );
+        assert!(entries.is_empty(), "{key}");
+    }
+
+    let error = input::typed_report("unknown", "{}").expect_err("the key is unknown");
+    assert_eq!(error, "unknown document type unknown");
+}
+
+/// The report adapter rejects an input form that it does not support.
+#[test]
+fn report_adapter_rejects_unsupported_input_form() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let error = run_adapter(
+        "parse-report",
+        r#"{"id":"synthetic/report-form","operation":"parse-report","input":"documents/valid/catalog.json","input-form":"text","expected":"expected/catalog.json","expected-constraints":[]}"#,
+        &archive,
+    )
+    .expect_err("the adapter does not support text input form");
+    assert!(
+        error.contains("the adapter does not support input-form text"),
+        "{error}"
+    );
+}
+
+/// The report adapter rejects an entry that has no identifier.
+#[test]
+fn report_adapter_rejects_an_entry_without_an_id() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let text = r#"{"id":"synthetic/no-entry-id","operation":"parse-report","input":"documents/valid/catalog.json","expected":"expected/catalog.json","expected-constraints":[]}"#;
+    with_case(text, |case| {
+        let result = Ok((
+            Vec::new(),
+            vec![crate::v1::Entry::new("$", "an entry without an id")],
+        ));
+        let error = input::check_report(case, &archive, result).expect_err("the entry has no id");
+        assert_eq!(error, "synthetic/no-entry-id: the entry at $ has no id");
+    });
 }

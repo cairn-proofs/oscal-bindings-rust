@@ -112,6 +112,83 @@
       ]
     },
     {
+      "name": "oscal_bindings::v1::Report",
+      "requirements": [
+        "PRS-031"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report",
+      "requirements": [
+        "PRS-031",
+        "PRS-001"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_file",
+      "requirements": [
+        "PRS-031",
+        "PRS-002",
+        "ERR-012"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_assessment_plan",
+      "requirements": [
+        "PRS-031",
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_assessment_results",
+      "requirements": [
+        "PRS-031",
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_catalog",
+      "requirements": [
+        "PRS-031",
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_component_definition",
+      "requirements": [
+        "PRS-031",
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_mapping_collection",
+      "requirements": [
+        "PRS-031",
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_plan_of_action_and_milestones",
+      "requirements": [
+        "PRS-031",
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_profile",
+      "requirements": [
+        "PRS-031",
+        "PRS-003"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::parse_report_system_security_plan",
+      "requirements": [
+        "PRS-031",
+        "PRS-003"
+      ]
+    },
+    {
       "name": "oscal_bindings::v1::Document",
       "requirements": [
         "SER-004"
@@ -284,7 +361,7 @@
     "PRS-028": "implemented",
     "PRS-029": "implemented",
     "PRS-030": "implemented",
-    "PRS-031": "not-implemented",
+    "PRS-031": "implemented",
     "PRS-032": "implemented",
     "PRS-033": "implemented",
     "REF-001": "not-implemented",
@@ -604,16 +681,6 @@
       "resolve-profile/order-supplementary",
       "resolve-profile/nested-order",
       "resolve-profile/descending-equal-id",
-      "parse-report/constraint-failures",
-      "parse-report/constraint-failures-bytes",
-      "parse-report/conformant",
-      "parse-report/unknown-field-top",
-      "parse-report/not-json",
-      "parse-report/oscal-version-major-2",
-      "parse-report-file/constraint-failures",
-      "parse-report-file/missing-file",
-      "parse-report-typed/constraint-failures",
-      "parse-report-typed/wrong-document-type",
       "yaml-parse-report/constraint-failures",
       "yaml-parse-report/constraint-failures-bytes",
       "yaml-parse-report/unknown-field",
@@ -624,5 +691,5 @@
       "element/parameter-without-id"
     ]
   },
-  "badge": "0.14.0+oscal.1.2.3 | 48% implemented | 100% pass (281 expected failures)"
+  "badge": "0.14.0+oscal.1.2.3 | 49% implemented | 100% pass (271 expected failures)"
 }
