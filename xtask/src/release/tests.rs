@@ -73,6 +73,28 @@ fn check_tag_rejects_another_package_version() {
     );
 }
 
+/// A version in a table before `[package]` is not the package version
+/// (REL-001.01).
+#[test]
+fn check_tag_ignores_a_version_before_the_package_table() {
+    let manifest = r#"[workspace.package]
+version = "9.9.9"
+
+[package]
+name = "oscal-bindings"
+version = "0.1.0-rc.1"
+"#;
+    assert_eq!(
+        check_tag("v0.1.0-rc.1", manifest).expect("the tag matches"),
+        "0.1.0-rc.1"
+    );
+    let error = check_tag("v9.9.9", manifest).expect_err("the tag differs");
+    assert_eq!(
+        error,
+        "the tag v9.9.9 is not v0.1.0-rc.1, the version of Cargo.toml"
+    );
+}
+
 /// A missing results file means that the corpus run did not finish
 /// (REL-002.02).
 ///
@@ -86,20 +108,50 @@ fn check_results_rejects_a_missing_file() {
     );
 }
 
-/// Invalid JSON and a wrong member shape identify the results file.
+/// Invalid JSON identifies the results file and gives the parser detail.
 #[test]
-fn check_results_rejects_a_file_that_is_not_a_corpus_result() {
-    for text in [
-        "{not json",
-        "[]",
-        "{}",
-        r#"{"expected":[],"failed":{}}"#,
-        r#"{"expected":[1],"failed":[]}"#,
+fn check_results_rejects_invalid_json() {
+    let error = check_results(Some("{not json")).expect_err("the result is invalid");
+    assert!(
+        error.starts_with("target/corpus-results.json is not a corpus result: "),
+        "{error}"
+    );
+    assert!(error.contains("line 1 column"), "{error}");
+}
+
+/// A top-level JSON value that is not an object names the problem
+/// (REL-002.02).
+#[test]
+fn check_results_rejects_a_non_object_result() {
+    for text in ["[]", "null", "1", "\"result\""] {
+        let error = check_results(Some(text)).expect_err("the result is not an object");
+        assert_eq!(
+            error,
+            "target/corpus-results.json is not a corpus result: the top level is not an object",
+            "{text}"
+        );
+    }
+}
+
+/// A missing or wrongly shaped member names the member (REL-002.02).
+#[test]
+fn check_results_rejects_a_member_that_is_not_an_array_of_strings() {
+    for (text, member) in [
+        ("{}", "expected"),
+        (r#"{"failed":[]}"#, "expected"),
+        (r#"{"expected":[]}"#, "failed"),
+        (r#"{"expected":{},"failed":[]}"#, "expected"),
+        (r#"{"expected":[],"failed":{}}"#, "failed"),
+        (r#"{"expected":[1],"failed":[]}"#, "expected"),
+        (r#"{"expected":[],"failed":[1]}"#, "failed"),
     ] {
-        let error = check_results(Some(text)).expect_err("the result is invalid");
-        assert!(
-            error.starts_with("target/corpus-results.json is not a corpus result: "),
-            "{error}"
+        let error = check_results(Some(text)).expect_err("the member is invalid");
+        assert_eq!(
+            error,
+            format!(
+                "target/corpus-results.json is not a corpus result: {member} is not an array of strings"
+            ),
+            "{text}"
         );
     }
 }
