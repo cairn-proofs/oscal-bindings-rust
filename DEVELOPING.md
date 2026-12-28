@@ -170,7 +170,7 @@ and 50 MiB with one invalid field, and prints the time and the peak memory of ea
 ## Releases
 
 `.github/workflows/release.yml` runs on a push to `main` and on a push of a tag that starts with `v`. Its jobs run
-in the order `gate`, `package`, `publish`, and a failure stops each later job. A push to `main` runs the checks
+in the order `gate`, `package`, `publish`, `release-page`, and a failure stops each later job. A push to `main` runs the checks
 and `cargo publish --dry-run`, and uploads nothing. A tag run publishes the crate only after these checks:
 
 1. `cargo xtask release-tag` compares the tag with the package version of `Cargo.toml`.
@@ -184,6 +184,9 @@ and `cargo publish --dry-run`, and uploads nothing. A tag run publishes the crat
    gets a short-lived token from crates.io trusted publishing, uploads the crate, compares the checksum that
    crates.io reports with the attested digest, and runs the consumer check of `docs/provenance.md` on the
    downloaded file. The repository stores no crates.io token.
+6. The `release-page` job creates the GitHub release page for the tag with the attested `.crate` file. It marks a
+   version with a pre-release suffix as a pre-release, and it does nothing when the page exists. It has write
+   access to repository contents and runs no repository code.
 
 Release a version in these steps:
 

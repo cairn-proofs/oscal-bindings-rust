@@ -120,6 +120,30 @@ version `0.0.0` is a placeholder with no provenance statement. The README SHALL 
 - **WHEN** a consumer changes one byte of the downloaded `.crate` file and runs the check
 - **THEN** the check fails
 
+### Requirement: REL-007 A release run of a version tag creates its GitHub release page
+
+After a release run publishes and checks the crate, the run SHALL create the GitHub release page of
+the tag. The page SHALL hold the attested `.crate` file. The page SHALL be a pre-release when the
+version has a pre-release suffix. The run SHALL create no page for a push to `main`, and no second
+page for a tag that has one.
+
+#### Scenario: REL-007.01 Tag run that publishes
+- **WHEN** a release run of the tag `v1.2.3` publishes and checks the crate
+- **THEN** the release page of `v1.2.3` holds the attested `.crate` file, and the page is not a
+  pre-release
+
+#### Scenario: REL-007.02 Tag run of a pre-release version
+- **WHEN** a release run of the tag `v1.2.3-rc.1` publishes and checks the crate
+- **THEN** the release page of `v1.2.3-rc.1` is a pre-release
+
+#### Scenario: REL-007.03 Repeated run of a tag that has a page
+- **WHEN** a release run repeats for a tag that has a release page
+- **THEN** the run creates no second page
+
+#### Scenario: REL-007.04 Push to main
+- **WHEN** a push adds a commit to `main`
+- **THEN** the run creates no release page
+
 [SRF-022]: https://github.com/cairn-proofs/oscal-bindings-specs/blob/v0.14.0%2Boscal.1.2.3/openspec/specs/binding-surface/spec.md#requirement-srf-022-a-binding-publishes-only-artifacts-that-its-own-release-pipeline-built-and-checked
 [SRF-022.02]: https://github.com/cairn-proofs/oscal-bindings-specs/blob/v0.14.0%2Boscal.1.2.3/openspec/specs/binding-surface/spec.md#scenario-srf-02202-conformance-run-with-an-unexpected-failure
 [SRF-022.03]: https://github.com/cairn-proofs/oscal-bindings-specs/blob/v0.14.0%2Boscal.1.2.3/openspec/specs/binding-surface/spec.md#scenario-srf-02203-consumer-checks-a-published-artifact
