@@ -25,7 +25,7 @@ repository = "https://github.com/cairn-proofs/oscal-bindings-rust"
 
 [package]
 name = "oscal-bindings"
-version = "0.1.0-rc.1"
+version = "0.1.0"
 description = "Rust binding of the OSCAL bindings contract"
 readme = "README.md"
 include = ["/src/", "/data/", "/LICENSE", "/NOTICE", "/README.md"]

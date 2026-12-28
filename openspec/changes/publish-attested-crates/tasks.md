@@ -62,7 +62,7 @@ this change. Do not stage them.
   change. Verify that `gh pr view --json url` prints its URL.
 - [x] 4.2 Wait with `gh pr checks --watch` until each check of `ci.yml` (the four `test` jobs,
   `lint` and `surface`) passes. Fix each failure on the branch and push again.
-- [ ] 4.3 Merge with `gh pr merge --merge`. Verify that the run of `release.yml` for the merge
+- [x] 4.3 Merge with `gh pr merge --merge`. Verify that the run of `release.yml` for the merge
   commit on `main` passes (`gh run list --workflow release.yml --branch main --limit 1`), that the
   log of `publish` holds `aborting upload due to dry run`, and that `package` uploaded no artifact.
 
@@ -77,10 +77,10 @@ this change. Do not stage them.
   and that `curl -s -o /dev/null -w '%{http_code}'
   https://crates.io/api/v1/crates/oscal-bindings/0.1.0-negative.1` with a `User-Agent` header
   prints `404`.
-- [ ] 5.2 Delete the tag and the branch from the remote and from the local repository
+- [x] 5.2 Delete the tag and the branch from the remote and from the local repository
   (`git push origin :refs/tags/v0.1.0-negative.1 :refs/heads/release-negative-check`). Verify that
   `git ls-remote origin release-negative-check v0.1.0-negative.1` prints nothing.
-- [ ] 5.3 Do the run of REL-001.03: create the branch `release-offmain-check` from `origin/main`,
+- [x] 5.3 Do the run of REL-001.03: create the branch `release-offmain-check` from `origin/main`,
   set the version `0.1.0-offmain.1` in `Cargo.toml` and `Cargo.lock`, and run
   `cargo update -p oscal-bindings --offline`. Commit through the pre-commit hook, and push the
   branch and the tag `v0.1.0-offmain.1`. Verify that `gate` passes, that the `package` log holds
@@ -92,11 +92,11 @@ this change. Do not stage them.
 
 ## 6. The test release 0.1.0-rc.1
 
-- [ ] 6.1 Push the tag `v0.1.0-rc.1` on the merge commit of pull request 1. Verify that each job of
+- [x] 6.1 Push the tag `v0.1.0-rc.1` on the merge commit of pull request 1. Verify that each job of
   its `release.yml` run passes, and that the crates.io API gives the version `0.1.0-rc.1` with
   the checksum that the `package` job printed. Verify that
   `gh secret list --repo cairn-proofs/oscal-bindings-rust` lists no crates.io token (REL-003.01).
-- [ ] 6.2 In an empty temporary directory, run the commands of `docs/provenance.md` for
+- [x] 6.2 In an empty temporary directory, run the commands of `docs/provenance.md` for
   `0.1.0-rc.1`. Verify that the check passes and that its output gives
   `cairn-proofs/oscal-bindings-rust` and the commit of `v0.1.0-rc.1`. Change one byte of the file
   and run the check again. Verify that it exits with a non-zero code. Keep the output of the
@@ -104,7 +104,7 @@ this change. Do not stage them.
 
 ## 7. Pull request 2 and the release of 0.1.0
 
-- [ ] 7.1 On a new branch `28-release-0-1-0` from `origin/main`, set `version = "0.1.0"` in
+- [x] 7.1 On a new branch `28-release-0-1-0` from `origin/main`, set `version = "0.1.0"` in
   `Cargo.toml`, run `cargo update -p oscal-bindings --offline`, set `oscal-bindings = "0.1"` in
   "Installation" of `README.md`, add the output of task 6.2 to `docs/provenance.md` as the
   example, and add that `0.0.0` is yanked. Verify that `cargo xtask release-tag v0.1.0` exits 0.
