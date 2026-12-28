@@ -13,8 +13,7 @@ the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://git
 > [!IMPORTANT]
 > **Early development.** The public API holds the version constants, the error model, the generated typed
 > model of OSCAL 1.2.3, the document facade, the assessment period, the parse operations, and the serialize
-> operations. It does not validate a standalone element yet, and the crate is not on crates.io. The API
-> can change without notice.
+> operations. It does not validate a standalone element yet. The API can change without notice.
 
 ## What works today
 
@@ -60,7 +59,17 @@ lists each case with its reason.
 
 ## Installation
 
-The crate is not published. To try it, depend on the repository:
+Add the released crate to `Cargo.toml`:
+
+```toml
+[dependencies]
+oscal-bindings = "0.1.0-rc.1"
+```
+
+The release does not offer the back-matter builders, element validation, profile resolution, or reference
+resolution yet.
+
+To try code that is not released yet, depend on the repository:
 
 ```toml
 [dependencies]
@@ -112,6 +121,7 @@ The binding follows one OSCAL release, held in `OSCAL_RELEASE`.
 ## Documentation
 
 - [Conformance report](docs/conformance.md): the status of each requirement of the contract.
+- [Provenance](docs/provenance.md): how to check the attestation of a released crate.
 - [Resource limits](docs/limits.md): every limit of the binding.
 - [Regular expressions](docs/regex.md): how the two OSCAL pattern dialects map to the `regex` crate.
 - [DEVELOPING.md](DEVELOPING.md): the tools, the spec pin, the commands, and how to move the pin.

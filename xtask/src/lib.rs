@@ -24,6 +24,7 @@
 pub mod alloc;
 pub mod generate;
 pub mod headers;
+pub mod release;
 pub mod requirements;
 pub mod surface;
 

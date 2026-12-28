@@ -23,9 +23,12 @@
 //! subcommand `gen` writes the generated model, and `gen --check` compares it
 //! with the committed files. The subcommand `headers` checks the license header
 //! of each owned source file, and `headers --fix` inserts a missing header.
-//! Each command uses the archive reader or the record, so a copy, a status and
-//! a surface check agree with the pinned archive and the committed record. The
-//! header check reads only `git ls-files` and the tracked files.
+//! The subcommand `release-tag <tag>` compares a tag with the package version,
+//! and `release-results` checks the result of a full corpus run. Each command
+//! uses the archive reader or the record, so a copy, a status and a surface
+//! check agree with the pinned archive and the committed record. The header
+//! check reads only `git ls-files` and the tracked files. The release checks
+//! read only the root manifest and the corpus results file.
 
 use std::env;
 use std::fs;
@@ -36,7 +39,7 @@ use xtask::{DATA_DIR, RECORD, VENDORED, pinned_archive};
 
 /// The usage lines for a call with no subcommand, an unknown subcommand, or a
 /// wrong number of arguments.
-const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>\n       cargo xtask gen\n       cargo xtask gen --check\n       cargo xtask headers [--fix]";
+const USAGE: &str = "usage: cargo xtask vendor\n       cargo xtask requirements\n       cargo xtask surface <listing>\n       cargo xtask gen\n       cargo xtask gen --check\n       cargo xtask headers [--fix]\n       cargo xtask release-tag <tag>\n       cargo xtask release-results";
 
 /// Runs the subcommand named by the first argument.
 ///
@@ -55,6 +58,8 @@ fn main() -> ExitCode {
         (Some("gen"), [flag]) if flag == "--check" => check_model(),
         (Some("headers"), []) => headers(false),
         (Some("headers"), [flag]) if flag == "--fix" => headers(true),
+        (Some("release-tag"), [tag]) => release_tag(tag),
+        (Some("release-results"), []) => release_results(),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -141,6 +146,40 @@ fn check_model() -> Result<String, String> {
 fn headers(fix: bool) -> Result<String, String> {
     let root = repository_root();
     xtask::headers::run(root, fix)
+}
+
+/// Checks a release tag against the version of the root manifest.
+///
+/// `tag` is the tag name without `refs/tags/`. The function reads `Cargo.toml`
+/// below the repository root. A read failure, a tag without `v`, a manifest
+/// without a literal package version, and a tag that differs from the version
+/// are errors with code 1. On success it returns a summary that names the tag
+/// and the version.
+fn release_tag(tag: &str) -> Result<String, String> {
+    let manifest_path = repository_root().join("Cargo.toml");
+    let manifest = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("{} cannot be read: {e}", manifest_path.display()))?;
+    let version = xtask::release::check_tag(tag, &manifest)?;
+    Ok(format!(
+        "the tag {tag} matches the version {version} of Cargo.toml"
+    ))
+}
+
+/// Checks that the full corpus run left a result with no failed case.
+///
+/// The function reads `target/corpus-results.json` below the repository root.
+/// A missing file is a failed check, not a read error, because a filtered or
+/// interrupted corpus run writes no file. Any other read failure is an error
+/// that names the path. The function returns the summary of the corpus result
+/// on success, and every failure has exit code 1.
+fn release_results() -> Result<String, String> {
+    let results_path = repository_root().join("target/corpus-results.json");
+    let text = match fs::read_to_string(&results_path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{} cannot be read: {e}", results_path.display())),
+    };
+    xtask::release::check_results(text.as_deref())
 }
 
 /// Writes each file of `VENDORED` from the verified archive to `data/`.

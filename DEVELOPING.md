@@ -100,9 +100,12 @@ xtask/src/generate/tests.rs  the unit tests and the archive tests of the generat
 xtask/src/headers.rs   the license header text, the path classes, the check and the fix mode
 xtask/src/headers/tests.rs  the unit tests and property tests of the header module
 xtask/src/main.rs     cargo xtask vendor, cargo xtask requirements, cargo xtask gen, cargo xtask surface,
-                      cargo xtask headers
+                      cargo xtask headers, cargo xtask release-tag, cargo xtask release-results
+xtask/src/release.rs  the tag and corpus-result checks of the release gate
+xtask/src/release/tests.rs  the unit tests of the release checks
 xtask/tests/record.rs  the test that runs the binding checker of the pinned archive
 xtask/tests/headers.rs  the integration tests of the header check
+.github/workflows/release.yml  the tag release and the dry run on main
 ```
 
 The paths below `data/` repeat the paths below the top directory of the pinned archive. `cargo xtask vendor` writes
@@ -128,6 +131,8 @@ cargo xtask gen
 cargo xtask gen --check
 mise run headers
 cargo xtask headers --fix
+cargo xtask release-tag v<version>
+cargo xtask release-results
 mise run surface
 cargo test --release -p oscal-bindings --lib -- --ignored read_time_grows_linearly --nocapture
 cargo test --release -p oscal-bindings --lib -- --ignored check_time_and_memory_grow_linearly --nocapture --test-threads=1
@@ -161,6 +166,38 @@ as seeds, and needs the same tools. The task `fuzz` needs the nightly toolchain
 `check_time_and_memory_grow_linearly` is the benchmark of the schema check. It checks generated catalogs of 10, 25
 and 50 MiB with one invalid field, and prints the time and the peak memory of each check. It needs
 `--test-threads=1`, because the counting allocator counts the allocations of each thread.
+
+## Releases
+
+`.github/workflows/release.yml` runs on a push to `main` and on a push of a tag that starts with `v`. Its jobs run
+in the order `gate`, `package`, `publish`, and a failure stops each later job. A push to `main` runs the checks
+and `cargo publish --dry-run`, and uploads nothing. A tag run publishes the crate only after these checks:
+
+1. `cargo xtask release-tag` compares the tag with the package version of `Cargo.toml`.
+2. `cargo test --workspace --locked` runs the full test suite with `OSCAL_CORPUS_CASES` empty, so the corpus run
+   covers every case, and `cargo xtask release-results` requires `target/corpus-results.json` with no failed case.
+3. `mise run check-binding` accepts the record and the report.
+4. The `package` job checks that the tagged commit is on `main`, builds the `.crate` with `cargo package`, and
+   creates a GitHub artifact attestation before it uploads the file as a workflow artifact. A dry run creates no
+   attestation and no artifact.
+5. The `publish` job rebuilds the crate and compares its sha256 with the attested file before any upload. It then
+   gets a short-lived token from crates.io trusted publishing, uploads the crate, compares the checksum that
+   crates.io reports with the attested digest, and runs the consumer check of `docs/provenance.md` on the
+   downloaded file. The repository stores no crates.io token.
+
+Release a version in these steps:
+
+1. Set `version` in `Cargo.toml`, run `cargo update -p oscal-bindings --offline`, and update the version in
+   "Installation" of `README.md`. Commit the change and merge it to `main`.
+2. Push the tag `v<version>` on the merge commit on `main`.
+3. Check the run of `release.yml` for the tag. Each job must pass, and `docs/provenance.md` describes the check
+   of the published file.
+
+When the upload succeeds but a later step fails, use "Re-run failed jobs". The publish job finds that crates.io
+already has the version, skips the upload, and repeats the checksum comparison and the consumer check. When the
+checksum differs from the attested digest, the published bytes cannot be replaced: yank that version and release
+the next version. A yank removes the version from new resolutions, but a consumer that already has it can still
+download and check it.
 
 ## The typed model
 
