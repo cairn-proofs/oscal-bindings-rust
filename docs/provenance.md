@@ -31,7 +31,7 @@ gh attestation verify oscal-bindings-<version>.crate \
 A passing check states that the file has an attestation from this repository, that `release.yml` signed it, and
 that the source ref is the version tag. With `--format json`, the result names the repository in
 `sourceRepositoryURI`, the workflow and tag in `githubWorkflowRef`, and the commit in
-`sourceRepositoryDigest`. This command prints the commit:
+`sourceRepositoryDigest`. This command prints those three fields:
 
 ```sh
 gh attestation verify oscal-bindings-<version>.crate \
@@ -39,7 +39,17 @@ gh attestation verify oscal-bindings-<version>.crate \
   --signer-workflow cairn-proofs/oscal-bindings-rust/.github/workflows/release.yml \
   --source-ref refs/tags/v<version> \
   --format json \
-  --jq '.[].verificationResult.signature.certificate.sourceRepositoryDigest'
+  --jq '.[].verificationResult.signature.certificate | {sourceRepositoryURI, githubWorkflowRef, sourceRepositoryDigest}'
+```
+
+For `0.1.0-rc.1`, the command prints:
+
+```json
+{
+  "sourceRepositoryURI": "https://github.com/cairn-proofs/oscal-bindings-rust",
+  "githubWorkflowRef": "refs/tags/v0.1.0-rc.1",
+  "sourceRepositoryDigest": "6c77767f48220ca164c6653bf4784f5d351c0623"
+}
 ```
 
 The commit must be the commit that the version tag names. A copy with one changed byte has another digest, so
@@ -48,4 +58,4 @@ the check finds no attestation for it and exits with a non-zero code.
 ## The placeholder version
 
 Version `0.0.0` is a placeholder that a developer machine published before the release workflow existed. It has
-no provenance statement and no attestation. Do not use it as evidence of a CI-built release.
+no provenance statement and no attestation, and it is yanked. Do not use it as evidence of a CI-built release.

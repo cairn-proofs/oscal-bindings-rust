@@ -63,7 +63,7 @@ Add the released crate to `Cargo.toml`:
 
 ```toml
 [dependencies]
-oscal-bindings = "0.1.0-rc.1"
+oscal-bindings = "0.1"
 ```
 
 The release does not offer the back-matter builders, element validation, profile resolution, or reference
