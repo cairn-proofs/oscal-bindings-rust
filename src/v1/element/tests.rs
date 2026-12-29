@@ -204,6 +204,8 @@ fn unknown_element_type() {
                 .expect_err("the element type is unknown");
             assert_eq!(error.category(), Category::UnknownElementType);
             assert!(!error.is(Category::Parse));
+            assert_eq!(error.limit(), None);
+            assert!(error.entries().is_empty());
         }
     }
 }
@@ -375,9 +377,9 @@ fn dangling_depends_on_link() {
 
 #[test]
 fn reader_errors_are_parse_errors() {
-    for input in ["{", r#"{"a":1,"a":2}"#] {
-        let error = validate_element(input.as_bytes(), "property")
-            .expect_err("the reader rejects the input");
+    let inputs: &[&[u8]] = &[b"{", br#"{"a":1,"a":2}"#, b"\xff", br#""\ud800""#];
+    for input in inputs {
+        let error = validate_element(*input, "property").expect_err("the reader rejects the input");
         assert_eq!(error.category(), Category::Parse);
         assert_eq!(error.limit(), None);
     }
@@ -400,6 +402,34 @@ fn document_elements() {
     assert_eq!(result.failures().len(), 1);
     assert_eq!(result.failures()[0].location(), "$[0]");
     assert_eq!(result.failures()[0].message(), NO_DOCUMENT_TYPE);
+}
+
+#[test]
+fn non_object_document_element() {
+    for input in ["1", "[]", "null"] {
+        let result =
+            validate_element(input.as_bytes(), "oscal-document").expect("the JSON value reads");
+        assert!(!result.is_valid(), "{input}");
+        assert_eq!(result.failures().len(), 1, "{input}");
+        assert_eq!(result.failures()[0].location(), "$[0]", "{input}");
+        assert_eq!(result.failures()[0].message(), NO_DOCUMENT_TYPE, "{input}");
+    }
+}
+
+#[test]
+fn document_with_two_root_keys() {
+    let input = br#"{"catalog":{},"profile":{}}"#;
+    let result = validate_element(input, "oscal-document").expect("the object reads");
+    assert!(!result.is_valid());
+    assert_eq!(result.failures().len(), 1);
+    assert_eq!(result.failures()[0].location(), "$[0]");
+    assert!(
+        result.failures()[0]
+            .message()
+            .starts_with("the object names more than one OSCAL document type: "),
+        "{}",
+        result.failures()[0].message()
+    );
 }
 
 #[test]

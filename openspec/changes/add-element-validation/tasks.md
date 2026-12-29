@@ -99,7 +99,7 @@ Each new source file starts with the license header of the other files in `src/`
 
 ## 5. Integration checks
 
-- [ ] 5.1 Verify that `cargo fmt --all --check`,
+- [x] 5.1 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo deny check`,
   `mise run headers` and `mise run surface` each exit 0. Verify that
   `cargo +1.85 build --workspace --locked` exits 0 and prints no warning, and that
