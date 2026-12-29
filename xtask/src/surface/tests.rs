@@ -35,7 +35,7 @@ const CURRENT_ENTRIES: [&str; 6] = [
 ];
 
 /// The operation entries of the traceability record.
-const PUBLIC_OPERATIONS: [&str; 37] = [
+const PUBLIC_OPERATIONS: [&str; 41] = [
     "oscal_bindings::v1::OSCAL_RELEASE",
     "oscal_bindings::v1::SPEC_VERSION",
     "oscal_bindings::v1::DocumentFacade",
@@ -73,6 +73,10 @@ const PUBLIC_OPERATIONS: [&str; 37] = [
     "oscal_bindings::v1::ElementValidation",
     "oscal_bindings::v1::validate_element",
     "oscal_bindings::v1::element_types",
+    "oscal_bindings::v1::HashBuilder",
+    "oscal_bindings::v1::RlinkBuilder",
+    "oscal_bindings::v1::ResourceBuilder",
+    "oscal_bindings::v1::DocumentIdInput",
 ];
 
 /// Builds a record with the given operation names.
@@ -279,6 +283,10 @@ pub fn oscal_bindings::v1::serialize_bytes
 pub struct oscal_bindings::v1::ElementValidation
 pub fn oscal_bindings::v1::validate_element
 pub fn oscal_bindings::v1::element_types
+pub struct oscal_bindings::v1::HashBuilder
+pub struct oscal_bindings::v1::RlinkBuilder
+pub struct oscal_bindings::v1::ResourceBuilder
+pub struct oscal_bindings::v1::DocumentIdInput
 impl oscal_bindings::v1::Error
 impl core::fmt::Display for oscal_bindings::v1::Error
 impl core::error::Error for oscal_bindings::v1::Error

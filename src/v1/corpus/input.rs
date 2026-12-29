@@ -26,9 +26,13 @@ use std::path::{Path, PathBuf};
 use xtask::Archive;
 
 use super::Case;
+use crate::v1::DocumentIdInput;
 use crate::v1::json::Value;
 use crate::v1::json::canonical::canonical_form;
 use crate::v1::json::read;
+use crate::v1::model::{
+    BackMatterResourceRlink, Hash, HashAlgorithm, StringDatatype, UriReferenceDatatype,
+};
 use crate::v1::parse::{
     parse_assessment_plan, parse_assessment_results, parse_catalog, parse_component_definition,
     parse_mapping_collection, parse_plan_of_action_and_milestones, parse_profile,
@@ -98,6 +102,268 @@ pub(crate) fn string<'a>(case: &Case<'a>, name: &str) -> Result<&'a str, String>
         Some(Value::String(text)) => Ok(text),
         _ => Err(format!("{}: {name} is not a string", case.id)),
     }
+}
+
+/// Returns the members of the `arguments` object of a builder case.
+///
+/// `names` lists the argument names that the operation defines. A missing or
+/// non-object `arguments` member, or a member outside `names`, is an error
+/// that names the case and the argument.
+pub(crate) fn arguments<'a>(
+    case: &Case<'a>,
+    names: &[&str],
+) -> Result<&'a [(String, Value)], String> {
+    let Some(Value::Object(members)) = value(case, "arguments") else {
+        return Err(format!("{}: arguments is not an object", case.id));
+    };
+    for (name, _) in members {
+        if !names.contains(&name.as_str()) {
+            return Err(format!("{}: unknown argument {name}", case.id));
+        }
+    }
+    Ok(members)
+}
+
+/// Returns the raw value of argument `name`, or `None` when it is absent.
+pub(crate) fn argument_value<'a>(case: &Case<'a>, name: &str) -> Option<&'a Value> {
+    match value(case, "arguments") {
+        Some(Value::Object(members)) => member_value(members, name),
+        _ => None,
+    }
+}
+
+/// Returns the string argument `name`, or `None` when it is absent.
+///
+/// A non-string argument is an error that names the case and the argument.
+pub(crate) fn argument_string<'a>(case: &Case<'a>, name: &str) -> Result<Option<&'a str>, String> {
+    match argument_value(case, name) {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(format!("{}: argument {name} is not a string", case.id)),
+    }
+}
+
+/// Returns the array argument `name`, or `None` when it is absent.
+///
+/// A non-array argument is an error that names the case and the argument.
+pub(crate) fn argument_array<'a>(
+    case: &Case<'a>,
+    name: &str,
+) -> Result<Option<&'a [Value]>, String> {
+    match argument_value(case, name) {
+        None => Ok(None),
+        Some(Value::Array(items)) => Ok(Some(items)),
+        Some(_) => Err(format!("{}: argument {name} is not an array", case.id)),
+    }
+}
+
+/// Reads one hash item of a builder argument.
+///
+/// The outer result reports a malformed case. The inner result reports the
+/// constructor error of a scalar that the model cannot hold. The reader does
+/// not validate the hash, so the builder checks the item in its list position.
+pub(crate) fn hash_item<'a>(
+    case: &Case<'a>,
+    item: &'a Value,
+) -> Result<Result<Hash, Error>, String> {
+    let members = item_members(case, item, "hashes")?;
+    check_item_members(case, members, "hashes", &["algorithm", "value"])?;
+    let algorithm_text = required_item_string(members, case.id, "hashes", "algorithm")?;
+    let value_text = required_item_string(members, case.id, "hashes", "value")?;
+
+    let listed = [
+        HashAlgorithm::Sha224,
+        HashAlgorithm::Sha256,
+        HashAlgorithm::Sha384,
+        HashAlgorithm::Sha512,
+        HashAlgorithm::Sha3_224,
+        HashAlgorithm::Sha3_256,
+        HashAlgorithm::Sha3_384,
+        HashAlgorithm::Sha3_512,
+    ];
+    let algorithm = match listed
+        .into_iter()
+        .find(|candidate| candidate.as_str() == algorithm_text)
+    {
+        Some(algorithm) => algorithm,
+        None => match StringDatatype::new(algorithm_text) {
+            Ok(value) => HashAlgorithm::Unlisted(value),
+            Err(error) => return Ok(Err(error)),
+        },
+    };
+    let value = match StringDatatype::new(value_text) {
+        Ok(value) => value,
+        Err(error) => return Ok(Err(error)),
+    };
+    Ok(Ok(Hash::new(algorithm, value)))
+}
+
+/// Reads one rlink item of a builder argument.
+///
+/// The outer result reports a malformed case. The inner result reports a
+/// constructor error of the rlink or of one of its hashes. The reader does
+/// not validate the rlink, so the builder checks the item in its list
+/// position.
+pub(crate) fn rlink_item<'a>(
+    case: &Case<'a>,
+    item: &'a Value,
+) -> Result<Result<BackMatterResourceRlink, Error>, String> {
+    let members = item_members(case, item, "rlinks")?;
+    check_item_members(case, members, "rlinks", &["href", "media-type", "hashes"])?;
+    let href_text = required_item_string(members, case.id, "rlinks", "href")?;
+    let href = match UriReferenceDatatype::new(href_text) {
+        Ok(value) => value,
+        Err(error) => return Ok(Err(error)),
+    };
+    let mut rlink = BackMatterResourceRlink::new(href);
+    if let Some(media_type) = optional_item_string(members, case.id, "rlinks", "media-type")? {
+        rlink.media_type = match StringDatatype::new(media_type) {
+            Ok(value) => Some(value),
+            Err(error) => return Ok(Err(error)),
+        };
+    }
+    if let Some(value) = member_value(members, "hashes") {
+        let Value::Array(items) = value else {
+            return Err(format!(
+                "{}: rlinks has an item whose hashes is not an array",
+                case.id
+            ));
+        };
+        let mut hashes = Vec::with_capacity(items.len());
+        for item in items {
+            match hash_item(case, item)? {
+                Ok(hash) => hashes.push(hash),
+                Err(error) => return Ok(Err(error)),
+            }
+        }
+        rlink.hashes = hashes;
+    }
+    Ok(Ok(rlink))
+}
+
+/// Reads one document identifier item of a builder argument.
+///
+/// The item stays as raw text, so an invalid identifier reaches the builder
+/// and produces a validation error at its list position.
+pub(crate) fn document_id_item<'a>(
+    case: &Case<'a>,
+    item: &'a Value,
+) -> Result<DocumentIdInput, String> {
+    let members = item_members(case, item, "document-ids")?;
+    check_item_members(case, members, "document-ids", &["identifier", "scheme"])?;
+    let identifier = required_item_string(members, case.id, "document-ids", "identifier")?;
+    let mut document_id = DocumentIdInput::new(identifier);
+    if let Some(scheme) = optional_item_string(members, case.id, "document-ids", "scheme")? {
+        document_id = document_id.scheme(scheme);
+    }
+    Ok(document_id)
+}
+
+/// Returns the members of one object item of a builder argument.
+fn item_members<'a>(
+    case: &Case<'_>,
+    item: &'a Value,
+    name: &str,
+) -> Result<&'a [(String, Value)], String> {
+    match item {
+        Value::Object(members) => Ok(members),
+        _ => Err(format!("{}: {name} has a non-object item", case.id)),
+    }
+}
+
+/// Rejects a member that the corpus README does not define for an item.
+fn check_item_members(
+    case: &Case<'_>,
+    members: &[(String, Value)],
+    name: &str,
+    allowed: &[&str],
+) -> Result<(), String> {
+    for (member, _) in members {
+        if !allowed.contains(&member.as_str()) {
+            return Err(format!(
+                "{}: {name} item has unknown member {member}",
+                case.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Returns the optional string member `member_name` of one item.
+fn optional_item_string<'a>(
+    members: &'a [(String, Value)],
+    case_id: &str,
+    name: &str,
+    member_name: &str,
+) -> Result<Option<&'a str>, String> {
+    match member_value(members, member_name) {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(format!(
+            "{case_id}: {name} has an item with a non-string {member_name}"
+        )),
+    }
+}
+
+/// Returns the canonical form of an element without the member `drop`.
+///
+/// `drop` is `Some` only for a generated resource identifier. The function
+/// removes that member from an object before it computes the canonical form.
+pub(crate) fn element_canonical(value: &Value, drop: Option<&str>) -> Result<String, String> {
+    let Some(drop) = drop else {
+        return canonical_form(value)
+            .map_err(|error| format!("the element has no canonical form: {error}"));
+    };
+    let Value::Object(members) = value else {
+        return Err("the expected element is not an object".to_string());
+    };
+    let members = members
+        .iter()
+        .filter(|(name, _)| name != drop)
+        .cloned()
+        .collect();
+    canonical_form(&Value::Object(members))
+        .map_err(|error| format!("the element has no canonical form: {error}"))
+}
+
+/// Compares the entries of a builder error with `expected-constraints`.
+///
+/// The comparison uses multisets of `(id, location)` pairs. A missing pair
+/// names the expected failure, and an extra entry names the actual failure.
+/// An entry without an `id` is an unexpected entry.
+pub(crate) fn check_constraints(case: &Case<'_>, error: &Error) -> Result<(), String> {
+    if !case.expected.contains(&"expected-constraints") {
+        return Ok(());
+    }
+    let mut actual = error
+        .entries()
+        .iter()
+        .map(|entry| (entry.id(), entry.location()))
+        .collect::<Vec<_>>();
+    for (id, location, _) in constraints(case, "expected-constraints")? {
+        let found = actual.iter().position(|(actual_id, actual_location)| {
+            *actual_id == Some(id) && *actual_location == location
+        });
+        match found {
+            Some(index) => {
+                actual.remove(index);
+            }
+            None => {
+                return Err(format!(
+                    "{}: missing constraint failure {id} at {location}",
+                    case.id
+                ));
+            }
+        }
+    }
+    if let Some((id, location)) = actual.first() {
+        let id = id.unwrap_or("<none>");
+        return Err(format!(
+            "{}: unexpected constraint failure {id} at {location}",
+            case.id
+        ));
+    }
+    Ok(())
 }
 
 /// Returns the boolean member `name` of the case.

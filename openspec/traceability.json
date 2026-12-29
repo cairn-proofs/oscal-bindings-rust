@@ -231,6 +231,35 @@
       ]
     },
     {
+      "name": "oscal_bindings::v1::HashBuilder",
+      "requirements": [
+        "BMB-001",
+        "ERR-013"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::RlinkBuilder",
+      "requirements": [
+        "BMB-002",
+        "ERR-013"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::ResourceBuilder",
+      "requirements": [
+        "BMB-003",
+        "BMB-004",
+        "ERR-013"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::DocumentIdInput",
+      "requirements": [
+        "BMB-003",
+        "ERR-013"
+      ]
+    },
+    {
       "name": "oscal_bindings::v1::DocumentFacade",
       "requirements": [
         "FAC-001",
@@ -256,10 +285,10 @@
     }
   ],
   "requirements": {
-    "BMB-001": "not-implemented",
-    "BMB-002": "not-implemented",
-    "BMB-003": "not-implemented",
-    "BMB-004": "not-implemented",
+    "BMB-001": "implemented",
+    "BMB-002": "implemented",
+    "BMB-003": "implemented",
+    "BMB-004": "implemented",
     "CLI-001": "not-offered",
     "CLI-002": "not-offered",
     "CLI-003": "not-offered",
@@ -300,7 +329,7 @@
     "ERR-010": "implemented",
     "ERR-011": "implemented",
     "ERR-012": "implemented",
-    "ERR-013": "not-implemented",
+    "ERR-013": "implemented",
     "ERR-017": "implemented",
     "FAC-001": "implemented",
     "FAC-003": "implemented",
@@ -440,24 +469,6 @@
     "cases": 632,
     "failed": [],
     "expected": [
-      "build-resource/key",
-      "build-resource/key-with-title",
-      "build-resource/non-ascii-key",
-      "build-resource/key-and-identifier",
-      "build-resource/empty-key",
-      "build-hash/default-algorithm",
-      "build-hash/algorithm-string",
-      "build-hash/off-list-algorithm",
-      "build-hash/invalid-algorithm",
-      "build-hash/wrong-length",
-      "build-resource/duplicate-rlink-href",
-      "build-rlink/reference-only",
-      "build-rlink/media-type-and-hashes",
-      "build-rlink/href-space",
-      "build-rlink/hash-wrong-length",
-      "build-resource/generated-identifier",
-      "build-resource/omitted-inputs",
-      "build-resource/invalid-document-id",
       "yaml-round-trip/catalog",
       "yaml-round-trip/catalog-bytes",
       "yaml-round-trip/profile",
@@ -695,5 +706,5 @@
       "yaml-parse-report-typed/wrong-document-type"
     ]
   },
-  "badge": "0.14.0+oscal.1.2.3 | 54% implemented | 100% pass (253 expected failures)"
+  "badge": "0.14.0+oscal.1.2.3 | 57% implemented | 100% pass (235 expected failures)"
 }

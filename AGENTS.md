@@ -125,7 +125,9 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 
 | Path | Role |
 |---|---|
-| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the report forms and `Report`, the validity check `is_valid`, the serialize operations, and the element operations `ElementValidation`, `element_types` and `validate_element`. |
+| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the report forms and `Report`, the validity check `is_valid`, the serialize operations, the element operations `ElementValidation`, `element_types` and `validate_element`, and the back-matter builders `HashBuilder`, `RlinkBuilder`, `ResourceBuilder` and `DocumentIdInput`. |
+| `src/v1/builder.rs` | The back-matter builders `HashBuilder`, `RlinkBuilder`, `ResourceBuilder` and `DocumentIdInput`, and their shared check-and-decode pipeline. |
+| `src/v1/builder/tests.rs` | The scenario tests and synthetic-element tests of the back-matter builders. |
 | `src/v1/facade.rs` | `DocumentFacade`, `DocumentBody`, `AssessmentPeriod`, the common accessors and the assessment-period walk. |
 | `src/v1/facade/tests.rs` | The scenario tests and the synthetic-document tests of the facade and the assessment period. |
 | `src/v1/parse.rs` | `parse`, `is_valid`, `parse_file`, the eight typed parsers, and the parse pipeline. |
@@ -164,8 +166,11 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/corpus/facade.rs` | The adapter of the facade operation. |
 | `src/v1/corpus/validate_element.rs` | The adapter of the validate-element operation. |
 | `src/v1/corpus/element_types.rs` | The adapter of the element-types operation. |
+| `src/v1/corpus/build_resource.rs` | The adapter of the build-resource operation. |
+| `src/v1/corpus/build_hash.rs` | The adapter of the build-hash operation. |
+| `src/v1/corpus/build_rlink.rs` | The adapter of the build-rlink operation. |
 | `src/v1/corpus/tests.rs` | The unit tests of the runner and the archive-backed corpus run. |
-| `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID version 5, the two namespace constants, and SHA-1. |
+| `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID versions 4 and 5, the two namespace constants, and SHA-1. |
 | `src/fuzzing.rs`, `fuzz/` | Fuzz entry points (`--cfg fuzzing` only) and the libFuzzer crate. `fuzz/` is its own workspace. |
 | `xtask/` | Archive reader that the tests share, and `cargo xtask vendor`, which writes `data/`, and the counting allocator of the benchmarks. |
 | `xtask/src/requirements.rs` | The test scanner, the derivation of `requirements`, and the record writer. |

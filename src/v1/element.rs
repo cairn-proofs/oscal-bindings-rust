@@ -163,21 +163,33 @@ pub fn validate_element(
             });
         }
     };
-    let failures = schema::vendored().check_element(element, &tree);
+    let failures = check(element, &tree);
+    Ok(ElementValidation::new(failures))
+}
+
+/// Checks `tree` as an element of `element` and returns each failure.
+///
+/// The schema check runs first. When it finds no failure, the constraint
+/// check applies the element context queries for the same type. The two
+/// checks use the same tree, so a builder and [`validate_element`] get the
+/// same entries for the same element. The caller supplies an element type of
+/// the vendored manifest. The function returns an empty vector when the
+/// element is valid.
+pub(crate) fn check(element: &ElementType, tree: &json::Value) -> Vec<Entry> {
+    let failures = schema::vendored().check_element(element, tree);
     if !failures.is_empty() {
-        return Ok(ElementValidation::new(failures));
+        return failures;
     }
     let manifest = constraint::vendored();
-    let failures = manifest
+    manifest
         .check(&Input::Element {
             type_name: element.name(),
-            value: &tree,
+            value: tree,
             items: element.items(),
         })
         .iter()
         .map(|failure| super::parse::failure_entry(manifest, failure))
-        .collect();
-    Ok(ElementValidation::new(failures))
+        .collect()
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://git
 > [!IMPORTANT]
 > **Early development.** The public API holds the version constants, the error model, the generated typed
 > model of OSCAL 1.2.3, the document facade, the assessment period, the parse operations, the serialize
-> operations, and element validation. The API can change without notice.
+> operations, element validation, and the back-matter builders. The API can change without notice.
 
 ## What works today
 
@@ -47,21 +47,27 @@ The public API, in the module `oscal_bindings::v1`, is:
   `Entry` for each failure, and each location starts at `$[0]`. An unknown type gives
   `Category::UnknownElementType`, and a nesting depth over 128 gives `Category::LimitExceeded` with the `max-depth`
   limit.
+- **Back-matter builders.** `HashBuilder` builds a hash from a digest and an optional algorithm. `RlinkBuilder`
+  builds an rlink from a reference, an optional media type, and optional hashes. `ResourceBuilder` builds a resource
+  from an optional title, description, rlinks, identifier, key, and document identifiers. The resource builder
+  generates a UUID version 4 when the caller gives no identifier or key, and derives a UUID version 5 when the
+  caller gives a key. Each builder validates its complete element. `DocumentIdInput` holds one raw document
+  identifier for a resource.
 
 The crate-private implementation includes:
 
 - a JSON reader that keeps open containers on the heap and does not recurse, with a nesting-depth limit of 128;
 - the canonical JSON form of RFC 8785;
 - a translator from the XML Schema and I-Regexp patterns of OSCAL to the `regex` crate, with a compiled-pattern cache;
-- UUID version 5 with the two namespace constants of the contract;
+- UUID versions 4 and 5 with the two namespace constants of the contract;
 - a runner for the conformance corpus of the pinned spec artifact.
 
 The [conformance report](docs/conformance.md) gives the status of each requirement. The badge above states the same
 result in one line. The corpus has 632 cases. Adapters run the `round-trip`, `parse`, `parse-typed`, `parse-file`,
-`assessment-period`, `validate-element`, `element-types`, `facade`, `parse-report`, `parse-report-file`, and
-`parse-report-typed` cases. The other operations wait for their issues. The badge states the expected failures,
-"253 expected failures", for the cases that do not run. [`conformance/expected-failures.txt`](conformance/expected-failures.txt)
-lists each case with its reason.
+`assessment-period`, `validate-element`, `element-types`, `build-resource`, `build-hash`, `build-rlink`, `facade`,
+`parse-report`, `parse-report-file`, and `parse-report-typed` cases. The other operations wait for their issues. The
+badge states the expected failures, "235 expected failures", for the cases that do not run.
+[`conformance/expected-failures.txt`](conformance/expected-failures.txt) lists each case with its reason.
 
 ## Installation
 
@@ -82,8 +88,8 @@ To try code that is not released yet, depend on the repository:
 oscal-bindings = { git = "https://github.com/cairn-proofs/oscal-bindings-rust" }
 ```
 
-The crate needs Rust 1.85 or later, uses edition 2024, forbids `unsafe` code, and has two dependencies: `regex` and
-`ryu-js`.
+The crate needs Rust 1.85 or later, uses edition 2024, forbids `unsafe` code, and has three dependencies:
+`getrandom`, `regex`, and `ryu-js`.
 
 ## Quick start
 

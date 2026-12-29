@@ -13,13 +13,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! UUID version 5 identifiers of the OSCAL 1.x binding.
+//! UUID version 4 and version 5 identifiers of the OSCAL 1.x binding.
 //!
-//! [`Uuid`] is a 128-bit UUID, and [`Uuid::v5`] derives one from a namespace
-//! and a UTF-8 name as RFC 9562, Section 5.5 defines. The two namespace
-//! constants are the values of the contract for back-matter resources and
-//! resolved catalogs. This module is crate-private because no contract
-//! requirement defines a public UUID operation.
+//! [`Uuid`] is a 128-bit UUID. [`Uuid::v4`] sets the version and variant bits
+//! of caller-supplied random bytes as RFC 9562, Section 5.4 defines.
+//! [`Uuid::v5`] derives one from a namespace and a UTF-8 name as RFC 9562,
+//! Section 5.5 defines. The two namespace constants are the values of the
+//! contract for back-matter resources and resolved catalogs. This module is
+//! crate-private because no contract requirement defines a public UUID
+//! operation.
 
 use std::fmt;
 
@@ -43,6 +45,18 @@ impl Uuid {
     /// of the UUID prints them.
     pub(crate) const fn from_u128(value: u128) -> Uuid {
         Uuid(value.to_be_bytes())
+    }
+
+    /// Builds a UUID version 4 from 16 random bytes.
+    ///
+    /// The function keeps the random bits and sets the version field to 4 and
+    /// the variant field to `10` as RFC 9562, Section 5.4 defines. The caller
+    /// supplies the randomness, so the function has no failure case.
+    pub(crate) fn v4(random: [u8; 16]) -> Uuid {
+        let mut bytes = random;
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        Uuid(bytes)
     }
 
     /// Derives the UUID version 5 of `name` in `namespace`.
@@ -79,6 +93,13 @@ pub(crate) const BACK_MATTER_RESOURCE_NAMESPACE: Uuid =
     Uuid::from_u128(0x3942257f_e1cf_5e06_9c6f_eeb97ecabe77);
 
 /// The namespace of a UUID version 5 that a resolved catalog derives.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "profile resolution of a later issue derives the identifier of a resolved catalog"
+    )
+)]
 pub(crate) const RESOLVED_CATALOG_NAMESPACE: Uuid =
     Uuid::from_u128(0x97163b2a_fc30_5474_beff_01068438979c);
 
@@ -106,6 +127,20 @@ mod tests {
         assert_eq!(
             URL_NAMESPACE.to_string(),
             "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
+        );
+    }
+
+    /// The version and variant bits of a UUID version 4 replace the random
+    /// bits at their positions.
+    #[test]
+    fn v4_sets_the_version_and_the_variant() {
+        assert_eq!(
+            Uuid::v4([0; 16]).to_string(),
+            "00000000-0000-4000-8000-000000000000"
+        );
+        assert_eq!(
+            Uuid::v4([0xff; 16]).to_string(),
+            "ffffffff-ffff-4fff-bfff-ffffffffffff"
         );
     }
 

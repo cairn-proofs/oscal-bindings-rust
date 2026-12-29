@@ -179,6 +179,9 @@ fn adapters_follow_the_operation_order() {
             "assessment-period",
             "validate-element",
             "element-types",
+            "build-resource",
+            "build-hash",
+            "build-rlink",
             "facade",
             "parse-report",
             "parse-report-file",
@@ -195,6 +198,87 @@ fn adapters_follow_the_operation_order() {
         .find(|(name, _)| *name == "parse-report")
         .expect("the parse-report adapter is present");
     assert!(report.expected.contains(&"expected-constraints"));
+}
+
+/// The builder adapters report a result where the case expects an error, an
+/// element or UUID difference, a malformed argument object, and a constraint
+/// difference.
+#[test]
+fn builder_adapters_report_mismatches() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let h64 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+
+    let message = run_adapter(
+        "build-hash",
+        &format!(
+            r#"{{"id":"synthetic/build-hash-succeeds","operation":"build-hash","arguments":{{"value":"{h64}"}},"expected-category":"builder-error"}}"#
+        ),
+        &archive,
+    )
+    .expect_err("the builder returns an element");
+    assert!(
+        message.contains("the builder returns an element"),
+        "{message}"
+    );
+
+    let message = run_adapter(
+        "build-rlink",
+        r#"{"id":"synthetic/build-rlink-element","operation":"build-rlink","arguments":{"href":"https://example.org/a"},"expected-element":{"href":"https://example.org/b"}}"#,
+        &archive,
+    )
+    .expect_err("the element differs");
+    assert!(message.contains("differs from"), "{message}");
+
+    let message = run_adapter(
+        "build-resource",
+        r#"{"id":"synthetic/build-resource-uuid","operation":"build-resource","arguments":{"identifier":"0c6b8f1e-4a2d-4b7e-9c3f-5d6e7f8a9b0c"},"expected-uuid":"00000000-0000-4000-8000-000000000000"}"#,
+        &archive,
+    )
+    .expect_err("the UUID differs");
+    assert!(message.contains("uuid"), "{message}");
+
+    let message = run_adapter(
+        "build-hash",
+        &format!(
+            r#"{{"id":"synthetic/build-hash-argument","operation":"build-hash","arguments":{{"value":"{h64}","unknown":"x"}},"expected-element":{{}}}}"#
+        ),
+        &archive,
+    )
+    .expect_err("the argument is unknown");
+    assert!(message.contains("unknown argument"), "{message}");
+
+    let message = run_adapter(
+        "build-rlink",
+        r#"{"id":"synthetic/build-rlink-arguments","operation":"build-rlink","arguments":[],"expected-element":{}}"#,
+        &archive,
+    )
+    .expect_err("the arguments member is not an object");
+    assert!(message.contains("arguments is not an object"), "{message}");
+
+    let h63 = &h64[..63];
+    let message = run_adapter(
+        "build-hash",
+        &format!(
+            r#"{{"id":"synthetic/build-hash-missing-constraint","operation":"build-hash","arguments":{{"value":"{h63}"}},"expected-category":"builder-error","expected-constraints":[{{"id":"another-constraint","location":"$[0]['value']"}}]}}"#
+        ),
+        &archive,
+    )
+    .expect_err("the expected constraint failure is absent");
+    assert!(message.contains("missing constraint failure"), "{message}");
+
+    let message = run_adapter(
+        "build-hash",
+        &format!(
+            r#"{{"id":"synthetic/build-hash-extra-constraint","operation":"build-hash","arguments":{{"value":"{h63}"}},"expected-category":"builder-error","expected-constraints":[]}}"#
+        ),
+        &archive,
+    )
+    .expect_err("the error has an unexpected constraint failure");
+    assert!(
+        message.contains("unexpected constraint failure"),
+        "{message}"
+    );
 }
 
 /// The element adapters report a result where the case expects an error, a
