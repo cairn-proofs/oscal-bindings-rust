@@ -418,3 +418,240 @@ fn element_type_names_are_vendored() {
         assert!(schema::vendored().element(name).is_some(), "{name}");
     }
 }
+
+/// BMB-003: a multiline description is accepted and stays in the result.
+///
+/// spec: BMB-003
+#[test]
+fn resource_description_is_accepted() {
+    let resource = ResourceBuilder::new()
+        .identifier("0c6b8f1e-4a2d-4b7e-9c3f-5d6e7f8a9b0c")
+        .description("first line\nsecond line")
+        .build()
+        .expect("the multiline description is valid");
+    assert_eq!(
+        resource.description.as_deref(),
+        Some("first line\nsecond line")
+    );
+}
+
+/// BMB-002: an empty media type is a schema failure at its own location.
+///
+/// spec: BMB-002
+#[test]
+fn rlink_media_type_is_validated() {
+    let error = RlinkBuilder::new("https://example.org/a.pdf")
+        .media_type("")
+        .build()
+        .expect_err("the empty media type is invalid");
+    assert_eq!(error.category(), Category::Builder);
+    entry_at(&error, "$[0]['media-type']");
+}
+
+/// BMB-003: a document identifier keeps a valid scheme, and an invalid scheme
+/// fails at its own location.
+///
+/// spec: BMB-003
+#[test]
+fn document_identifier_scheme_is_validated() {
+    let resource = ResourceBuilder::new()
+        .document_ids([DocumentIdInput::new("doc-1").scheme("http://www.doi.org/")])
+        .build()
+        .expect("the document identifier scheme is valid");
+    assert_eq!(resource.document_ids.len(), 1);
+    assert_eq!(
+        resource.document_ids[0]
+            .scheme
+            .as_ref()
+            .map(|scheme| scheme.as_str()),
+        Some("http://www.doi.org/")
+    );
+
+    let error = ResourceBuilder::new()
+        .document_ids([DocumentIdInput::new("doc-1").scheme("a b")])
+        .build()
+        .expect_err("the space is not a URI");
+    assert_eq!(error.category(), Category::Builder);
+    entry_at(&error, "$[0]['document-ids'][0]['scheme']");
+}
+
+/// BMB-003: the rlink uniqueness key contains the media type as well as the
+/// reference.
+///
+/// spec: BMB-003
+#[test]
+fn rlink_uniqueness_includes_media_type() {
+    let href = "https://example.com/a";
+    let pdf = RlinkBuilder::new(href)
+        .media_type("application/pdf")
+        .build()
+        .expect("the rlink is valid");
+    let text = RlinkBuilder::new(href)
+        .media_type("text/plain")
+        .build()
+        .expect("the rlink is valid");
+    let resource = ResourceBuilder::new()
+        .rlinks([pdf.clone(), text.clone()])
+        .build()
+        .expect("one reference with two media types is unique");
+    assert_eq!(resource.rlinks, vec![pdf.clone(), text]);
+
+    let error = ResourceBuilder::new()
+        .rlinks([pdf.clone(), pdf])
+        .build()
+        .expect_err("one reference and one media type is a duplicate");
+    assert_eq!(error.category(), Category::Builder);
+    let entry = entry_at(&error, "$[0]['rlinks'][1]");
+    assert_eq!(entry.id(), Some("oscal-unique-resource-rlink-href"));
+}
+
+/// A second call of each optional setter replaces the value of the first
+/// call. The first value is invalid in each case, so a kept value would make
+/// the build fail.
+#[test]
+fn second_call_of_each_builder_setter_replaces_the_first() {
+    let rlink = RlinkBuilder::new("https://example.org/a.pdf")
+        .media_type("")
+        .media_type("application/pdf")
+        .hashes(std::iter::empty::<Hash>())
+        .hashes([hash()])
+        .build()
+        .expect("the second values are valid");
+    assert_eq!(rlink.media_type.as_deref(), Some("application/pdf"));
+    assert_eq!(rlink.hashes, vec![hash()]);
+
+    let document_id = DocumentIdInput::new("doc-1")
+        .scheme("a b")
+        .scheme("http://www.doi.org/");
+    let resource = ResourceBuilder::new()
+        .title("a\nb")
+        .title("T")
+        .description("")
+        .description("D")
+        .identifier("x")
+        .identifier("0c6b8f1e-4a2d-4b7e-9c3f-5d6e7f8a9b0c")
+        .rlinks([rlink.clone(), rlink.clone()])
+        .rlinks([rlink.clone()])
+        .document_ids([DocumentIdInput::new("")])
+        .document_ids([document_id])
+        .build()
+        .expect("the second values are valid");
+    assert_eq!(resource.title.as_deref(), Some("T"));
+    assert_eq!(resource.description.as_deref(), Some("D"));
+    assert_eq!(&*resource.uuid, "0c6b8f1e-4a2d-4b7e-9c3f-5d6e7f8a9b0c");
+    assert_eq!(resource.rlinks, vec![rlink]);
+    assert_eq!(
+        resource.document_ids[0]
+            .scheme
+            .as_ref()
+            .map(|scheme| scheme.as_str()),
+        Some("http://www.doi.org/")
+    );
+
+    let key = "https://example.org/policies/access-control";
+    let resource = ResourceBuilder::new()
+        .key("")
+        .key(key)
+        .build()
+        .expect("the second key is valid");
+    assert_eq!(&*resource.uuid, "51beb3e9-30bb-535f-ba49-e68d4661aaa9");
+}
+
+/// The identifier input errors have the documented order and messages. An
+/// empty key together with an identifier reports the key-and-identifier error
+/// first.
+#[test]
+fn resource_identifier_errors_have_the_documented_order_and_messages() {
+    let identifier = "0c6b8f1e-4a2d-4b7e-9c3f-5d6e7f8a9b0c";
+    for key in ["", "https://example.org/policies/access-control"] {
+        let error = ResourceBuilder::new()
+            .key(key)
+            .identifier(identifier)
+            .build()
+            .expect_err("the key and identifier are alternatives");
+        assert_eq!(error.category(), Category::Builder);
+        assert!(error.entries().is_empty());
+        assert_eq!(error.message(), "the resource has a key and an identifier");
+    }
+
+    let error = ResourceBuilder::new()
+        .key("")
+        .build()
+        .expect_err("the empty key is invalid");
+    assert_eq!(error.category(), Category::Builder);
+    assert!(error.entries().is_empty());
+    assert_eq!(error.message(), "the key of the resource is empty");
+}
+
+/// Each builder error has no path and no portable property. A validation error
+/// carries complete structured entries.
+#[test]
+fn builder_errors_have_no_path_or_portable_properties() {
+    let errors = [
+        HashBuilder::new(H64)
+            .algorithm(" SHA-256")
+            .build()
+            .expect_err("the algorithm is invalid"),
+        RlinkBuilder::new("a b")
+            .build()
+            .expect_err("the reference is invalid"),
+        ResourceBuilder::new()
+            .key("")
+            .build()
+            .expect_err("the key is invalid"),
+        ResourceBuilder::new()
+            .key("https://example.org/policies/access-control")
+            .identifier("0c6b8f1e-4a2d-4b7e-9c3f-5d6e7f8a9b0c")
+            .build()
+            .expect_err("the key and identifier are alternatives"),
+    ];
+    for error in errors {
+        assert_eq!(error.category(), Category::Builder);
+        assert!(!error.is(Category::Parse));
+        assert!(error.path().is_none(), "{error}");
+        assert!(error.limit().is_none(), "{error}");
+        assert!(error.version().is_none(), "{error}");
+        assert!(!error.entries_incomplete(), "{error}");
+    }
+}
+
+/// A failure of the JSON reader for an encoded item stays in the builder
+/// category and carries no entry.
+#[test]
+fn internal_item_read_failure_is_a_builder_error() {
+    struct InvalidEncoding;
+
+    impl codec::Encode for InvalidEncoding {
+        fn encode(&self, out: &mut codec::Writer) {
+            out.number("not-json");
+        }
+    }
+
+    let error = encoded_value(&InvalidEncoding).expect_err("the encoding is not JSON");
+    assert_eq!(error.category(), Category::Builder);
+    assert!(!error.is(Category::Parse));
+    assert!(error.entries().is_empty());
+    assert!(error.path().is_none());
+    assert!(error.limit().is_none());
+    assert!(error.version().is_none());
+}
+
+/// A decoder failure after a successful element check stays in the builder
+/// category and carries no entry.
+#[test]
+fn internal_decode_failure_is_a_builder_error() {
+    let tree = Value::Object(vec![
+        ("algorithm".to_owned(), Value::String("SHA-256".to_owned())),
+        ("value".to_owned(), Value::String(H64.to_owned())),
+    ]);
+    let error = finish::<BackMatterResource>(HASH_ELEMENT_TYPE, &tree)
+        .expect_err("a hash tree is not a back-matter resource");
+    assert_eq!(error.category(), Category::Builder);
+    assert!(!error.is(Category::Parse));
+    assert!(error.entries().is_empty());
+    assert!(
+        error.message().starts_with("internal error"),
+        "{}",
+        error.message()
+    );
+}

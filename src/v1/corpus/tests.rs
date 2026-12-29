@@ -114,6 +114,20 @@ fn run_adapter(operation: &str, text: &str, archive: &Archive) -> Result<(), Str
     with_case(text, |case| (adapter.run)(case, archive))
 }
 
+/// Runs one synthetic builder case with literal `arguments` and the expected
+/// members in `expected`.
+fn run_builder_case(
+    operation: &str,
+    arguments: &str,
+    expected: &str,
+    archive: &Archive,
+) -> Result<(), String> {
+    let text = format!(
+        r#"{{"id":"synthetic/{operation}","operation":"{operation}","arguments":{arguments},{expected}}}"#
+    );
+    run_adapter(operation, &text, archive)
+}
+
 /// Each corpus category name maps to its category, and an unknown name maps
 /// to none.
 #[test]
@@ -277,6 +291,248 @@ fn builder_adapters_report_mismatches() {
     .expect_err("the error has an unexpected constraint failure");
     assert!(
         message.contains("unexpected constraint failure"),
+        "{message}"
+    );
+}
+
+/// The builder adapters reject missing, non-string and non-array arguments.
+#[test]
+fn builder_adapters_reject_malformed_arguments() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let cases = [
+        ("build-hash", "{}", "argument value is missing"),
+        (
+            "build-hash",
+            r#"{"value":1}"#,
+            "argument value is not a string",
+        ),
+        (
+            "build-hash",
+            r#"{"value":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","algorithm":1}"#,
+            "argument algorithm is not a string",
+        ),
+        ("build-rlink", "{}", "argument href is missing"),
+        (
+            "build-rlink",
+            r#"{"href":"https://example.org/a","media-type":1}"#,
+            "argument media-type is not a string",
+        ),
+        (
+            "build-rlink",
+            r#"{"href":"https://example.org/a","hashes":{}}"#,
+            "argument hashes is not an array",
+        ),
+        (
+            "build-resource",
+            r#"{"key":1}"#,
+            "argument key is not a string",
+        ),
+        (
+            "build-resource",
+            r#"{"rlinks":{}}"#,
+            "argument rlinks is not an array",
+        ),
+        (
+            "build-resource",
+            r#"{"document-ids":{}}"#,
+            "argument document-ids is not an array",
+        ),
+    ];
+    for (operation, arguments, wanted) in cases {
+        let message = run_builder_case(
+            operation,
+            arguments,
+            r#""expected-category":"builder-error""#,
+            &archive,
+        )
+        .expect_err(wanted);
+        assert!(
+            message.contains(wanted),
+            "{operation} {arguments}: {message}"
+        );
+    }
+}
+
+/// The builder adapters reject an item that is not an object, has an unknown
+/// member, or has a missing or wrongly typed scalar.
+#[test]
+fn builder_adapters_reject_malformed_items() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let cases = [
+        (
+            "build-rlink",
+            r#"{"href":"https://example.org/a","hashes":[1]}"#,
+            "hashes has a non-object item",
+        ),
+        (
+            "build-rlink",
+            r#"{"href":"https://example.org/a","hashes":[{"algorithm":"SHA-256"}]}"#,
+            "hashes has an item without a string value",
+        ),
+        (
+            "build-rlink",
+            r#"{"href":"https://example.org/a","hashes":[{"algorithm":"SHA-256","extra":true}]}"#,
+            "hashes item has unknown member extra",
+        ),
+        (
+            "build-resource",
+            r#"{"rlinks":[1]}"#,
+            "rlinks has a non-object item",
+        ),
+        (
+            "build-resource",
+            r#"{"rlinks":[{}]}"#,
+            "rlinks has an item without a string href",
+        ),
+        (
+            "build-resource",
+            r#"{"rlinks":[{"href":"https://example.org/a","extra":true}]}"#,
+            "rlinks item has unknown member extra",
+        ),
+        (
+            "build-resource",
+            r#"{"rlinks":[{"href":"https://example.org/a","hashes":{}}]}"#,
+            "rlinks has an item whose hashes is not an array",
+        ),
+        (
+            "build-resource",
+            r#"{"document-ids":[1]}"#,
+            "document-ids has a non-object item",
+        ),
+        (
+            "build-resource",
+            r#"{"document-ids":[{}]}"#,
+            "document-ids has an item without a string identifier",
+        ),
+        (
+            "build-resource",
+            r#"{"document-ids":[{"identifier":1}]}"#,
+            "document-ids has an item without a string identifier",
+        ),
+        (
+            "build-resource",
+            r#"{"document-ids":[{"identifier":"doc-1","scheme":1}]}"#,
+            "document-ids has an item with a non-string scheme",
+        ),
+        (
+            "build-resource",
+            r#"{"document-ids":[{"identifier":"doc-1","extra":true}]}"#,
+            "document-ids item has unknown member extra",
+        ),
+    ];
+    for (operation, arguments, wanted) in cases {
+        let message = run_builder_case(
+            operation,
+            arguments,
+            r#""expected-category":"builder-error""#,
+            &archive,
+        )
+        .expect_err(wanted);
+        assert!(
+            message.contains(wanted),
+            "{operation} {arguments}: {message}"
+        );
+    }
+}
+
+/// An item constructor error stays in the builder category, so a corpus case
+/// can expect that category for an invalid item.
+#[test]
+fn builder_adapters_check_item_constructor_errors() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let cases = [
+        (
+            "build-rlink",
+            r#"{"href":"https://example.org/a","hashes":[{"algorithm":"","value":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}]}"#,
+        ),
+        (
+            "build-rlink",
+            r#"{"href":"https://example.org/a","hashes":[{"algorithm":"SHA-256","value":""}]}"#,
+        ),
+        ("build-resource", r#"{"rlinks":[{"href":"a b"}]}"#),
+        (
+            "build-resource",
+            r#"{"rlinks":[{"href":"https://example.org/a","media-type":""}]}"#,
+        ),
+    ];
+    for (operation, arguments) in cases {
+        run_builder_case(
+            operation,
+            arguments,
+            r#""expected-category":"builder-error""#,
+            &archive,
+        )
+        .unwrap_or_else(|message| panic!("{operation} {arguments}: {message}"));
+    }
+}
+
+/// A hash item with an algorithm outside the listed names keeps that
+/// algorithm in the built rlink.
+#[test]
+fn builder_adapter_preserves_an_unlisted_hash_algorithm() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let h64 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+    let arguments = format!(
+        r#"{{"href":"https://example.org/a","hashes":[{{"algorithm":"SHA-999","value":"{h64}"}}]}}"#
+    );
+    let expected = format!(
+        r#""expected-element":{{"href":"https://example.org/a","hashes":[{{"algorithm":"SHA-999","value":"{h64}"}}]}}"#
+    );
+    run_builder_case("build-rlink", &arguments, &expected, &archive)
+        .expect("the unlisted algorithm reaches the builder unchanged");
+}
+
+/// An expected category different from the builder error is a mismatch.
+#[test]
+fn builder_adapter_reports_category_mismatch() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let arguments = r#"{"value":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","algorithm":" SHA-256"}"#;
+    let message = run_builder_case(
+        "build-hash",
+        arguments,
+        r#""expected-category":"parse-error""#,
+        &archive,
+    )
+    .expect_err("the builder category differs from parse");
+    assert!(
+        message.contains("the category is Builder, expected Parse"),
+        "{message}"
+    );
+}
+
+/// The expected constraints are a multiset: a repeated pair must have a
+/// repeated actual pair. An actual entry without an id is unexpected.
+#[test]
+fn builder_adapter_compares_constraint_multisets() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let h63 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a0";
+    let arguments = format!(r#"{{"value":"{h63}"}}"#);
+    let pair = r#"{"id":"oscal-check-hash-length-SHA2-3-256","location":"$[0]['value']"}"#;
+    let expected =
+        format!(r#""expected-category":"builder-error","expected-constraints":[{pair},{pair}]"#);
+    let message = run_builder_case("build-hash", &arguments, &expected, &archive)
+        .expect_err("one actual pair does not satisfy a repeated expected pair");
+    assert!(
+        message.contains("missing constraint failure oscal-check-hash-length-SHA2-3-256"),
+        "{message}"
+    );
+
+    let arguments = r#"{"value":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","algorithm":" SHA-256"}"#;
+    let message = run_builder_case(
+        "build-hash",
+        arguments,
+        r#""expected-category":"builder-error","expected-constraints":[]"#,
+        &archive,
+    )
+    .expect_err("a schema entry has no constraint id");
+    assert!(
+        message.contains("unexpected constraint failure <none>"),
         "{message}"
     );
 }
