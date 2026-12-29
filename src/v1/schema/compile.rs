@@ -1184,7 +1184,7 @@ fn compile_elements(
     manifest: &Manifest,
 ) -> Result<Vec<ElementType>, CompileError> {
     let mut elements = Vec::with_capacity(manifest.elements.len());
-    let mut names = HashMap::new();
+    let mut names = HashSet::new();
     for spec in &manifest.elements {
         let site = spec
             .sites
@@ -1200,7 +1200,7 @@ fn compile_elements(
             )
         })?;
         let name = element_type_name(&spec.name);
-        if names.insert(name.clone(), ()).is_some() {
+        if !names.insert(name.clone()) {
             return Err(error(
                 "#",
                 format!("two types have the element-type name {name:?}"),

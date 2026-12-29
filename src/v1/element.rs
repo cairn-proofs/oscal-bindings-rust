@@ -155,14 +155,12 @@ pub fn validate_element(
     let tree = match json::read(input.as_ref()) {
         Ok(tree) => tree,
         Err(error) => {
-            return match error.limit() {
-                Some(limit) => Err(Error::new(
-                    Category::LimitExceeded,
-                    error.message().to_string(),
-                )
-                .with_limit(limit)),
-                None => Err(error),
-            };
+            return Err(match error.limit() {
+                Some(limit) => {
+                    Error::new(Category::LimitExceeded, error.message()).with_limit(limit)
+                }
+                None => error,
+            });
         }
     };
     let failures = schema::vendored().check_element(element, &tree);

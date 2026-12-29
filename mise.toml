@@ -19,7 +19,6 @@ node = "26"
 rust = "1"
 cargo-deny = "0.22"
 "npm:github:cairn-proofs/spec-ids" = "v0.2.2"
-# = { version = "v0.1.1", allow_builds = ["@cairn-proofs/spec-ids"] }
 
 # The pre-commit hook reads the pinned spec artifact archive from this file. It has no default
 # path. `mise run archive` writes the file. The name holds no version, so a pin move does not

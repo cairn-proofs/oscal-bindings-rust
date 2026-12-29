@@ -200,34 +200,30 @@ impl Schema {
         let mut location = Location::root();
         location.push(Step::Index(0));
         if element.node() == self.root {
-            match value {
-                Value::Object(members) => match self.select_document(members) {
-                    Ok((_, branch)) => {
-                        walk(
-                            self,
-                            Departures::vendored(),
-                            &mut state,
-                            value,
-                            branch,
-                            &mut location,
-                        );
-                    }
-                    Err(RootFault::NoDocumentType) => state.entries.push(Pending {
-                        location: location.to_string(),
-                        message: NO_DOCUMENT_TYPE.to_string(),
-                        departure: None,
-                    }),
-                    Err(RootFault::Multiple(message)) => state.entries.push(Pending {
+            let branch = match value {
+                Value::Object(members) => self.select_document(members).map(|(_, branch)| branch),
+                _ => Err(RootFault::NoDocumentType),
+            };
+            match branch {
+                Ok(branch) => walk(
+                    self,
+                    Departures::vendored(),
+                    &mut state,
+                    value,
+                    branch,
+                    &mut location,
+                ),
+                Err(fault) => {
+                    let message = match fault {
+                        RootFault::NoDocumentType => NO_DOCUMENT_TYPE.to_string(),
+                        RootFault::Multiple(message) => message,
+                    };
+                    state.entries.push(Pending {
                         location: location.to_string(),
                         message,
                         departure: None,
-                    }),
-                },
-                _ => state.entries.push(Pending {
-                    location: location.to_string(),
-                    message: NO_DOCUMENT_TYPE.to_string(),
-                    departure: None,
-                }),
+                    });
+                }
             }
         } else {
             walk(
