@@ -28,6 +28,10 @@
 //! for each constraint failure.
 //! [`DocumentFacade`] gives the common fields of each document type,
 //! and [`AssessmentPeriod`] holds its assessment bounds.
+//!
+//! [`validate_element`] checks one standalone element of a named type and
+//! returns an [`ElementValidation`] with one [`Entry`] for each failure.
+//! [`element_types`] lists the element-type names in code-point order.
 
 mod error;
 
@@ -39,10 +43,12 @@ pub use error::{Category, Entry, Error, Version};
 /// The typed model of the naming manifest.
 pub mod model;
 
+mod element;
 mod facade;
 mod parse;
 mod serialize;
 
+pub use element::{ElementValidation, element_types, validate_element};
 pub use facade::{AssessmentPeriod, DocumentBody, DocumentFacade};
 pub use parse::{
     Report, is_valid, parse, parse_assessment_plan, parse_assessment_results, parse_catalog,

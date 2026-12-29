@@ -91,10 +91,7 @@ impl Manifest {
     /// queries start with `$[0]` and apply to one item (CNS-023).
     #[cfg_attr(
         not(test),
-        expect(
-            dead_code,
-            reason = "element validation of #19 evaluates the element context queries"
-        )
+        expect(dead_code, reason = "the tests read the context nodes of an entry")
     )]
     pub(crate) fn context_nodes<'a>(&self, position: usize, input: &Input<'a>) -> Vec<Node<'a>> {
         nodes::context_nodes(&self.entries[position], input)
@@ -296,13 +293,6 @@ pub(crate) enum Input<'a> {
     /// A complete OSCAL document.
     Document(&'a Value),
     /// A standalone element of type `type_name`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "element validation of #19 checks a standalone element"
-        )
-    )]
     Element {
         /// The element type name of `names.json`.
         type_name: &'a str,

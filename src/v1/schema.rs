@@ -241,7 +241,41 @@ impl Node {
     }
 }
 
-/// A compiled OSCAL schema and the document types of its root.
+/// One element type of `names.json` and the schema node that defines it.
+#[derive(Clone, Debug)]
+pub(crate) struct ElementType {
+    /// The element-type name, for example `back-matter`.
+    name: String,
+    /// The node of the first site of the type.
+    node: NodeId,
+    /// Whether the type is the kind `single-or-many`.
+    items: bool,
+}
+
+impl ElementType {
+    /// Builds an element type from its name, first site node and kind.
+    fn new(name: String, node: NodeId, items: bool) -> ElementType {
+        ElementType { name, node, items }
+    }
+
+    /// Returns the element-type name, for example `back-matter`.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the node of the first site of the type.
+    pub(crate) fn node(&self) -> NodeId {
+        self.node
+    }
+
+    /// Tells whether the type is the kind `single-or-many`.
+    pub(crate) fn items(&self) -> bool {
+        self.items
+    }
+}
+
+/// A compiled OSCAL schema, the document types of its root, and its element
+/// types.
 #[derive(Clone, Debug)]
 pub(crate) struct Schema {
     /// Each schema object, indexed by [`NodeId`].
@@ -251,6 +285,23 @@ pub(crate) struct Schema {
     /// The document type and root branch for each `oneOf` branch, in root
     /// order.
     pub(crate) documents: Vec<(DocumentType, NodeId)>,
+    /// The element types of `names.json`, sorted by name in code-point order.
+    pub(crate) elements: Vec<ElementType>,
+}
+
+impl Schema {
+    /// Returns the element types, sorted by name in code-point order.
+    pub(crate) fn elements(&self) -> &[ElementType] {
+        &self.elements
+    }
+
+    /// Returns the element type with `name`, or `None` when no type has it.
+    pub(crate) fn element(&self, name: &str) -> Option<&ElementType> {
+        self.elements
+            .binary_search_by(|element| element.name().cmp(name))
+            .ok()
+            .map(|index| &self.elements[index])
+    }
 }
 
 /// The document type that one root body field selects.

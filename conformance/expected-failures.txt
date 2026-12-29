@@ -11,23 +11,6 @@
 #
 # The test fails when a listed case passes, when a case that is not run has no
 # line, and when a line names no case of the pinned corpus.
-element/observation-valid not run: no adapter for validate-element
-element/observation-missing-collected not run: no adapter for validate-element
-element/property-valid not run: no adapter for validate-element
-element/property-invalid-name not run: no adapter for validate-element
-element/mapping-collection-mappings-list not run: no adapter for validate-element
-element/hash-wrong-length not run: no adapter for validate-element
-element/responsible-party-unknown-party not run: no adapter for validate-element
-element/property-name-of-parent-entry not run: no adapter for validate-element
-element/system-implementation-duplicate-component-uuid not run: no adapter for validate-element
-element/system-implementation-dangling-depends-on not run: no adapter for validate-element
-element/back-matter-valid not run: no adapter for validate-element
-element/back-matter-rlink-href-space not run: no adapter for validate-element
-element/back-matter-empty-resources not run: no adapter for validate-element
-element/parameter-selection-out-of-set not run: no adapter for validate-element
-element/parameter-select-out-of-set not run: no adapter for validate-element
-element/unknown-element-type not run: no adapter for validate-element
-element-types/all not run: no adapter for element-types
 build-resource/key not run: no adapter for build-resource
 build-resource/key-with-title not run: no adapter for build-resource
 build-resource/non-ascii-key not run: no adapter for build-resource
@@ -281,4 +264,3 @@ yaml-parse-report-file/constraint-failures not run: the binding offers no YAML
 yaml-parse-report-file/missing-file not run: the binding offers no YAML
 yaml-parse-report-typed/constraint-failures not run: the binding offers no YAML
 yaml-parse-report-typed/wrong-document-type not run: the binding offers no YAML
-element/parameter-without-id not run: no adapter for validate-element

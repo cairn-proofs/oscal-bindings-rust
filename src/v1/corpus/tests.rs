@@ -177,6 +177,8 @@ fn adapters_follow_the_operation_order() {
             "parse-typed",
             "parse-file",
             "assessment-period",
+            "validate-element",
+            "element-types",
             "facade",
             "parse-report",
             "parse-report-file",
@@ -193,6 +195,133 @@ fn adapters_follow_the_operation_order() {
         .find(|(name, _)| *name == "parse-report")
         .expect("the parse-report adapter is present");
     assert!(report.expected.contains(&"expected-constraints"));
+}
+
+/// The element adapters report a result where the case expects an error, a
+/// validity difference, a constraint difference, a location difference, and
+/// an expected file that is not an array of strings.
+#[test]
+fn element_adapters_report_mismatches() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-succeeds","operation":"validate-element","input":"elements/property-valid.json","element-type":"property","expected-category":"unknown-element-type"}"#,
+        &archive,
+    )
+    .expect_err("the validation returns a result");
+    assert!(
+        message.contains("the validation returns a result"),
+        "{message}"
+    );
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-valid","operation":"validate-element","input":"elements/property-valid.json","element-type":"property","expected-valid":false}"#,
+        &archive,
+    )
+    .expect_err("the validity differs");
+    assert!(message.contains("valid is"), "{message}");
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-constraints","operation":"validate-element","input":"elements/hash-wrong-length.json","element-type":"hash","expected-valid":false,"expected-constraints":[]}"#,
+        &archive,
+    )
+    .expect_err("the constraints differ");
+    assert!(message.contains("constraints"), "{message}");
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-locations","operation":"validate-element","input":"elements/observation-missing-collected.json","element-type":"observation","expected-valid":false,"expected-locations":["$[0]['nope']"]}"#,
+        &archive,
+    )
+    .expect_err("the locations differ");
+    assert!(message.contains("locations"), "{message}");
+
+    let message = run_adapter(
+        "element-types",
+        r#"{"id":"synthetic/element-types-shape","operation":"element-types","expected":"elements/property-valid.json"}"#,
+        &archive,
+    )
+    .expect_err("the expected file is not an array of strings");
+    assert!(message.contains("is not an array of strings"), "{message}");
+}
+
+/// The synthetic archive for the list differences of `element-types`.
+const MISMATCH_ARCHIVE: &[u8] =
+    include_bytes!("../../../tests/fixtures/element-types-mismatch.tar.gz");
+/// The sha256 of [`MISMATCH_ARCHIVE`].
+const MISMATCH_SHA256: &str = "a7d8a5de43d673b0145ba7535d4e70d5fe9fa7b1940799fe0c779ee2f279c307";
+
+/// The element adapters report a validation error, a category difference,
+/// and an absent expected file.
+#[test]
+fn element_adapters_report_input_errors() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-fails","operation":"validate-element","input":"elements/property-valid.json","element-type":"no-such-element","expected-valid":true}"#,
+        &archive,
+    )
+    .expect_err("the validation fails");
+    assert!(message.contains("the validation fails"), "{message}");
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-category","operation":"validate-element","input":"elements/property-valid.json","element-type":"no-such-element","expected-category":"parse-error"}"#,
+        &archive,
+    )
+    .expect_err("the category differs");
+    assert!(
+        message.contains("the category is UnknownElementType, expected Parse"),
+        "{message}"
+    );
+
+    let message = run_adapter(
+        "element-types",
+        r#"{"id":"synthetic/element-types-missing","operation":"element-types","expected":"expected/does-not-exist.json"}"#,
+        &archive,
+    )
+    .expect_err("the expected file is absent");
+    assert!(
+        message.contains("the archive has no corpus/1.2.3/expected/does-not-exist.json"),
+        "{message}"
+    );
+}
+
+/// The `element-types` adapter reports a different list length and a
+/// different item.
+#[test]
+fn element_type_adapter_reports_list_differences() {
+    let _guard = lock_inputs();
+    let archive =
+        Archive::open(MISMATCH_ARCHIVE, MISMATCH_SHA256).expect("the synthetic archive opens");
+
+    let message = run_adapter(
+        "element-types",
+        r#"{"id":"synthetic/element-types-length","operation":"element-types","expected":"expected/length.json"}"#,
+        &archive,
+    )
+    .expect_err("the list length differs");
+    assert!(
+        message.contains("244 element types, expected 1"),
+        "{message}"
+    );
+
+    let message = run_adapter(
+        "element-types",
+        r#"{"id":"synthetic/element-types-item","operation":"element-types","expected":"expected/item.json"}"#,
+        &archive,
+    )
+    .expect_err("an item differs");
+    assert!(
+        message.contains("element type 0 is action, expected not-an-element-type"),
+        "{message}"
+    );
 }
 
 /// The report adapters report a success where the case expects a failure,
@@ -930,6 +1059,10 @@ fn input_readers_reject_malformed_members() {
             input::integer(case, "expected-min-failures").unwrap_err(),
             "x/y: expected-min-failures is not a non-negative integer"
         );
+        assert_eq!(
+            input::boolean(case, "expected-valid").unwrap_err(),
+            "x/y: expected-valid is not a boolean"
+        );
         assert!(
             input::departures(case, "expected-departures")
                 .unwrap()
@@ -946,11 +1079,15 @@ fn input_readers_reject_malformed_members() {
     });
 
     with_case(
-        r#"{"id":"x/y","operation":"parse","input":1,"expected-locations":["a",1],"expected-min-failures":-1,"expected-departures":{},"expected-version-property":1}"#,
+        r#"{"id":"x/y","operation":"parse","input":1,"expected-locations":["a",1],"expected-min-failures":-1,"expected-departures":{},"expected-version-property":1,"expected-valid":1}"#,
         |case| {
             assert_eq!(
                 input::string(case, "input").unwrap_err(),
                 "x/y: input is not a string"
+            );
+            assert_eq!(
+                input::boolean(case, "expected-valid").unwrap_err(),
+                "x/y: expected-valid is not a boolean"
             );
             assert_eq!(
                 input::strings(case, "expected-locations").unwrap_err(),
@@ -1014,9 +1151,10 @@ fn input_readers_reject_malformed_members() {
     );
 
     with_case(
-        r#"{"id":"x/y","operation":"parse","input":"in","expected-locations":["a","b"],"expected-min-failures":2,"expected-departures":[{"location":"a","departure":"D-001"}],"expected-version-property":{"declared":"1.2.2","release":"1.2.3"},"expected-category":"parse-error"}"#,
+        r#"{"id":"x/y","operation":"parse","input":"in","expected-locations":["a","b"],"expected-min-failures":2,"expected-departures":[{"location":"a","departure":"D-001"}],"expected-version-property":{"declared":"1.2.2","release":"1.2.3"},"expected-category":"parse-error","expected-valid":true}"#,
         |case| {
             assert_eq!(input::string(case, "input").unwrap(), "in");
+            assert!(input::boolean(case, "expected-valid").unwrap());
             assert_eq!(
                 input::strings(case, "expected-locations").unwrap(),
                 vec!["a", "b"]

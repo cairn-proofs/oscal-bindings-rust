@@ -24,6 +24,8 @@ src/v1/parse/report.rs  Report and the ten report forms of PRS-031
 src/v1/parse/report/tests.rs  the scenario tests of the report forms
 src/v1/serialize.rs   the Document trait and the text and byte serialization operations
 src/v1/serialize/tests.rs  the canonical-form, key, null and output-path tests
+src/v1/element.rs    element_types, validate_element, ElementValidation and the element pipeline
+src/v1/element/tests.rs  the scenario tests of the element-type list and element validation
 src/v1/error.rs       Category, Error, Entry, Version and their unit tests
 src/v1/json.rs        the JSON tree, the depth limit, Value and Value::visit
 src/v1/json/canonical.rs  the canonical JSON form and its unit tests
@@ -74,6 +76,8 @@ src/v1/corpus/parse_report_file.rs  the adapter of the parse-report-file operati
 src/v1/corpus/parse_report_typed.rs  the adapter of the parse-report-typed operation
 src/v1/corpus/assessment_period.rs  the adapter of the assessment-period operation
 src/v1/corpus/facade.rs  the adapter of the facade operation
+src/v1/corpus/validate_element.rs  the adapter of the validate-element operation
+src/v1/corpus/element_types.rs  the adapter of the element-types operation
 src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run
 src/v1/uuid.rs        UUID version 5 and the two namespace constants
 src/v1/uuid/sha1.rs   SHA-1 for UUID version 5 and its unit tests

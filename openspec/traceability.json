@@ -209,6 +209,28 @@
       ]
     },
     {
+      "name": "oscal_bindings::v1::ElementValidation",
+      "requirements": [
+        "ELV-001",
+        "ELV-004"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::validate_element",
+      "requirements": [
+        "ELV-001",
+        "ELV-003",
+        "ELV-004",
+        "ERR-011"
+      ]
+    },
+    {
+      "name": "oscal_bindings::v1::element_types",
+      "requirements": [
+        "ELV-002"
+      ]
+    },
+    {
       "name": "oscal_bindings::v1::DocumentFacade",
       "requirements": [
         "FAC-001",
@@ -257,7 +279,7 @@
     "CNS-015": "implemented",
     "CNS-016": "implemented",
     "CNS-017": "implemented",
-    "CNS-018": "not-implemented",
+    "CNS-018": "implemented",
     "CNS-023": "implemented",
     "CNS-024": "implemented",
     "CNS-025": "implemented",
@@ -266,17 +288,17 @@
     "CNS-028": "not-implemented",
     "CNS-029": "not-implemented",
     "CNS-030": "not-implemented",
-    "ELV-001": "not-implemented",
-    "ELV-002": "not-implemented",
-    "ELV-003": "not-implemented",
-    "ELV-004": "not-implemented",
-    "ELV-005": "not-implemented",
-    "ELV-006": "not-implemented",
+    "ELV-001": "implemented",
+    "ELV-002": "implemented",
+    "ELV-003": "implemented",
+    "ELV-004": "implemented",
+    "ELV-005": "implemented",
+    "ELV-006": "implemented",
     "ERR-001": "implemented",
     "ERR-002": "implemented",
     "ERR-009": "implemented",
     "ERR-010": "implemented",
-    "ERR-011": "not-implemented",
+    "ERR-011": "implemented",
     "ERR-012": "implemented",
     "ERR-013": "not-implemented",
     "ERR-017": "implemented",
@@ -418,23 +440,6 @@
     "cases": 632,
     "failed": [],
     "expected": [
-      "element/observation-valid",
-      "element/observation-missing-collected",
-      "element/property-valid",
-      "element/property-invalid-name",
-      "element/mapping-collection-mappings-list",
-      "element/hash-wrong-length",
-      "element/responsible-party-unknown-party",
-      "element/property-name-of-parent-entry",
-      "element/system-implementation-duplicate-component-uuid",
-      "element/system-implementation-dangling-depends-on",
-      "element/back-matter-valid",
-      "element/back-matter-rlink-href-space",
-      "element/back-matter-empty-resources",
-      "element/parameter-selection-out-of-set",
-      "element/parameter-select-out-of-set",
-      "element/unknown-element-type",
-      "element-types/all",
       "build-resource/key",
       "build-resource/key-with-title",
       "build-resource/non-ascii-key",
@@ -687,9 +692,8 @@
       "yaml-parse-report-file/constraint-failures",
       "yaml-parse-report-file/missing-file",
       "yaml-parse-report-typed/constraint-failures",
-      "yaml-parse-report-typed/wrong-document-type",
-      "element/parameter-without-id"
+      "yaml-parse-report-typed/wrong-document-type"
     ]
   },
-  "badge": "0.14.0+oscal.1.2.3 | 49% implemented | 100% pass (271 expected failures)"
+  "badge": "0.14.0+oscal.1.2.3 | 54% implemented | 100% pass (253 expected failures)"
 }
