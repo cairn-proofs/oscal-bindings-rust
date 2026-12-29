@@ -39,6 +39,9 @@ use super::json::canonical::canonical_form;
 use super::json::{Value, read};
 
 mod assessment_period;
+mod build_hash;
+mod build_resource;
+mod build_rlink;
 mod element_types;
 mod facade;
 pub(crate) mod input;
@@ -203,9 +206,10 @@ pub(crate) struct Adapter {
 /// [`OPERATIONS`].
 ///
 /// The adapters run the round-trip, parse, typed parse, file parse,
-/// assessment-period, validate-element, element-types, facade, `parse-report`,
-/// `parse-report-file`, and `parse-report-typed` cases. An operation issue adds
-/// one module below `src/v1/corpus/` and one entry here.
+/// assessment-period, validate-element, element-types, build-resource,
+/// build-hash, build-rlink, facade, `parse-report`, `parse-report-file`, and
+/// `parse-report-typed` cases. An operation issue adds one module below
+/// `src/v1/corpus/` and one entry here.
 pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[
     ("round-trip", round_trip::ADAPTER),
     ("parse", parse::ADAPTER),
@@ -214,6 +218,9 @@ pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[
     ("assessment-period", assessment_period::ADAPTER),
     ("validate-element", validate_element::ADAPTER),
     ("element-types", element_types::ADAPTER),
+    ("build-resource", build_resource::ADAPTER),
+    ("build-hash", build_hash::ADAPTER),
+    ("build-rlink", build_rlink::ADAPTER),
     ("facade", facade::ADAPTER),
     ("parse-report", parse_report::ADAPTER),
     ("parse-report-file", parse_report_file::ADAPTER),

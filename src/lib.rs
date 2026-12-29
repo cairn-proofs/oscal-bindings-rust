@@ -22,6 +22,8 @@
 //! [`v1::parse_report_file`], return the document and the constraint failures.
 //! [`v1::validate_element`] checks one standalone element against a named
 //! element type, and [`v1::element_types`] lists the element-type names.
+//! [`v1::HashBuilder`], [`v1::RlinkBuilder`] and [`v1::ResourceBuilder`]
+//! build validated back-matter elements.
 
 #![forbid(unsafe_code)]
 

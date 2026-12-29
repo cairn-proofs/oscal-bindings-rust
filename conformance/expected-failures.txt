@@ -11,24 +11,6 @@
 #
 # The test fails when a listed case passes, when a case that is not run has no
 # line, and when a line names no case of the pinned corpus.
-build-resource/key not run: no adapter for build-resource
-build-resource/key-with-title not run: no adapter for build-resource
-build-resource/non-ascii-key not run: no adapter for build-resource
-build-resource/key-and-identifier not run: no adapter for build-resource
-build-resource/empty-key not run: no adapter for build-resource
-build-hash/default-algorithm not run: no adapter for build-hash
-build-hash/algorithm-string not run: no adapter for build-hash
-build-hash/off-list-algorithm not run: no adapter for build-hash
-build-hash/invalid-algorithm not run: no adapter for build-hash
-build-hash/wrong-length not run: no adapter for build-hash
-build-resource/duplicate-rlink-href not run: no adapter for build-resource
-build-rlink/reference-only not run: no adapter for build-rlink
-build-rlink/media-type-and-hashes not run: no adapter for build-rlink
-build-rlink/href-space not run: no adapter for build-rlink
-build-rlink/hash-wrong-length not run: no adapter for build-rlink
-build-resource/generated-identifier not run: no adapter for build-resource
-build-resource/omitted-inputs not run: no adapter for build-resource
-build-resource/invalid-document-id not run: no adapter for build-resource
 yaml-round-trip/catalog not run: the binding offers no YAML
 yaml-round-trip/catalog-bytes not run: the binding offers no YAML
 yaml-round-trip/profile not run: the binding offers no YAML

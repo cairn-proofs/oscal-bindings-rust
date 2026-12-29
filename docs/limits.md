@@ -16,3 +16,4 @@ A result lists each failure, and it never states that its list is incomplete.
 
 `serialize` and `serialize_bytes` apply no limit. A parse operation and a report form apply no limit to the size of
 their input. `validate_element` and `element_types` apply no limit to the size of their input.
+`HashBuilder`, `RlinkBuilder` and `ResourceBuilder` apply no limit.

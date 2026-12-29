@@ -32,6 +32,9 @@
 //! [`validate_element`] checks one standalone element of a named type and
 //! returns an [`ElementValidation`] with one [`Entry`] for each failure.
 //! [`element_types`] lists the element-type names in code-point order.
+//! [`HashBuilder`], [`RlinkBuilder`] and [`ResourceBuilder`] build validated
+//! back-matter elements, and [`DocumentIdInput`] holds one raw document
+//! identifier for a resource.
 
 mod error;
 
@@ -43,11 +46,13 @@ pub use error::{Category, Entry, Error, Version};
 /// The typed model of the naming manifest.
 pub mod model;
 
+mod builder;
 mod element;
 mod facade;
 mod parse;
 mod serialize;
 
+pub use builder::{DocumentIdInput, HashBuilder, ResourceBuilder, RlinkBuilder};
 pub use element::{ElementValidation, element_types, validate_element};
 pub use facade::{AssessmentPeriod, DocumentBody, DocumentFacade};
 pub use parse::{
@@ -74,13 +79,6 @@ pub(crate) mod schema;
 
 pub(crate) mod codec;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the back-matter builder and profile resolution of later issues derive identifiers"
-    )
-)]
 pub(crate) mod uuid;
 
 /// The OSCAL release that this binding was generated from.

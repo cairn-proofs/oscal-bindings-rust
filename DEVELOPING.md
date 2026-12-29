@@ -26,6 +26,8 @@ src/v1/serialize.rs   the Document trait and the text and byte serialization ope
 src/v1/serialize/tests.rs  the canonical-form, key, null and output-path tests
 src/v1/element.rs    element_types, validate_element, ElementValidation and the element pipeline
 src/v1/element/tests.rs  the scenario tests of the element-type list and element validation
+src/v1/builder.rs      HashBuilder, RlinkBuilder, ResourceBuilder and DocumentIdInput
+src/v1/builder/tests.rs  the scenario tests and synthetic-element tests of the builders
 src/v1/error.rs       Category, Error, Entry, Version and their unit tests
 src/v1/json.rs        the JSON tree, the depth limit, Value and Value::visit
 src/v1/json/canonical.rs  the canonical JSON form and its unit tests
@@ -78,8 +80,11 @@ src/v1/corpus/assessment_period.rs  the adapter of the assessment-period operati
 src/v1/corpus/facade.rs  the adapter of the facade operation
 src/v1/corpus/validate_element.rs  the adapter of the validate-element operation
 src/v1/corpus/element_types.rs  the adapter of the element-types operation
+src/v1/corpus/build_resource.rs  the adapter of the build-resource operation
+src/v1/corpus/build_hash.rs  the adapter of the build-hash operation
+src/v1/corpus/build_rlink.rs  the adapter of the build-rlink operation
 src/v1/corpus/tests.rs  the unit tests of the runner and the archive-backed corpus run
-src/v1/uuid.rs        UUID version 5 and the two namespace constants
+src/v1/uuid.rs        UUID versions 4 and 5 and the two namespace constants
 src/v1/uuid/sha1.rs   SHA-1 for UUID version 5 and its unit tests
 src/fuzzing.rs        the entry points of the fuzz targets, in a --cfg fuzzing build
 conformance/expected-failures.txt  the expected failures of this binding (VER-007)
