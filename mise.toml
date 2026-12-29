@@ -18,7 +18,7 @@ node = "26"
 "npm:@fission-ai/openspec" = "2.4"
 rust = "1"
 cargo-deny = "0.22"
-"npm:github:cairn-proofs/spec-ids" = "v0.2.2"
+"npm:https://github.com/cairn-proofs/spec-ids/releases/download/v0.2.2/cairn-proofs-spec-ids-0.2.2.tgz" = "latest"
 
 # The pre-commit hook reads the pinned spec artifact archive from this file. It has no default
 # path. `mise run archive` writes the file. The name holds no version, so a pin move does not
