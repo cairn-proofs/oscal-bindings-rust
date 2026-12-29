@@ -44,6 +44,15 @@ struct Pending {
     departure: Option<String>,
 }
 
+/// The reason that the root members of a tree select no document type.
+#[derive(Clone, Debug)]
+enum RootFault {
+    /// No member names a document type.
+    NoDocumentType,
+    /// Two or more members name document types. Holds the fault text.
+    Multiple(String),
+}
+
 /// The mutable state of one walk.
 #[derive(Default)]
 struct State {
@@ -117,7 +126,40 @@ impl Schema {
             Value::Object(members) => members,
             _ => return Err(Error::new(Category::Parse, NO_DOCUMENT_TYPE)),
         };
+        let (document, branch) = match self.select_document(members) {
+            Ok(selected) => selected,
+            Err(RootFault::NoDocumentType) => {
+                return Err(Error::new(Category::Parse, NO_DOCUMENT_TYPE));
+            }
+            Err(RootFault::Multiple(message)) => {
+                let mut state = State::default();
+                state.entries.push(Pending {
+                    location: "$".to_string(),
+                    message,
+                    departure: None,
+                });
+                return Err(error_with_entries(state.entries));
+            }
+        };
+        let mut state = State::default();
+        let mut location = Location::root();
+        walk(self, departures, &mut state, tree, branch, &mut location);
+        if state.entries.is_empty() {
+            Ok(document)
+        } else {
+            Err(error_with_entries(state.entries))
+        }
+    }
 
+    /// Selects the document type and root branch of `members`.
+    ///
+    /// No member that names a document type gives [`RootFault::NoDocumentType`].
+    /// Two or more members that name document types give
+    /// [`RootFault::Multiple`] with the fault text of the second root key.
+    fn select_document(
+        &self,
+        members: &[(String, Value)],
+    ) -> Result<(&DocumentType, NodeId), RootFault> {
         let mut selected = None;
         let mut root_names = Vec::new();
         for (name, _) in members {
@@ -133,7 +175,7 @@ impl Schema {
             }
         }
         if root_names.is_empty() {
-            return Err(Error::new(Category::Parse, NO_DOCUMENT_TYPE));
+            return Err(RootFault::NoDocumentType);
         }
         if root_names.len() > 1 {
             let names = root_names
@@ -142,24 +184,66 @@ impl Schema {
                 .collect::<Vec<_>>()
                 .join(", ");
             let message = format!("the object names more than one OSCAL document type: {names}");
-            let mut state = State::default();
-            state.entries.push(Pending {
-                location: "$".to_string(),
-                message,
-                departure: None,
-            });
-            return Err(error_with_entries(state.entries));
+            return Err(RootFault::Multiple(message));
         }
+        Ok(selected.expect("one root key selects one document"))
+    }
 
-        let (document, branch) = selected.expect("one root key selects one document");
+    /// Checks a standalone `value` of the element type `element`.
+    ///
+    /// Each location is a Normalized Path in an array that holds only the
+    /// element, so it starts with `$[0]`. The walk applies the union rules of
+    /// the schema. A result has no departure, and it is empty when the element
+    /// conforms (ELV-001, ELV-006).
+    pub(crate) fn check_element(&self, element: &ElementType, value: &Value) -> Vec<Entry> {
         let mut state = State::default();
         let mut location = Location::root();
-        walk(self, departures, &mut state, tree, branch, &mut location);
-        if state.entries.is_empty() {
-            Ok(document)
+        location.push(Step::Index(0));
+        if element.node() == self.root {
+            match value {
+                Value::Object(members) => match self.select_document(members) {
+                    Ok((_, branch)) => {
+                        walk(
+                            self,
+                            Departures::vendored(),
+                            &mut state,
+                            value,
+                            branch,
+                            &mut location,
+                        );
+                    }
+                    Err(RootFault::NoDocumentType) => state.entries.push(Pending {
+                        location: location.to_string(),
+                        message: NO_DOCUMENT_TYPE.to_string(),
+                        departure: None,
+                    }),
+                    Err(RootFault::Multiple(message)) => state.entries.push(Pending {
+                        location: location.to_string(),
+                        message,
+                        departure: None,
+                    }),
+                },
+                _ => state.entries.push(Pending {
+                    location: location.to_string(),
+                    message: NO_DOCUMENT_TYPE.to_string(),
+                    departure: None,
+                }),
+            }
         } else {
-            Err(error_with_entries(state.entries))
+            walk(
+                self,
+                Departures::vendored(),
+                &mut state,
+                value,
+                element.node(),
+                &mut location,
+            );
         }
+        state
+            .entries
+            .into_iter()
+            .map(|pending| Entry::new(pending.location, pending.message))
+            .collect()
     }
 }
 

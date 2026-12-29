@@ -79,6 +79,17 @@ struct UnionSpec {
     variants: Vec<String>,
 }
 
+/// One element type entry of the naming manifest.
+#[derive(Clone, Debug)]
+struct ElementSpec {
+    /// The canonical name of the type.
+    name: String,
+    /// The kind of the entry, for example `object` or `single-or-many`.
+    kind: String,
+    /// The schema sites of the type.
+    sites: Vec<String>,
+}
+
 /// The parts of `names.json` that the compiler reads.
 #[derive(Clone, Debug, Default)]
 struct Manifest {
@@ -86,14 +97,18 @@ struct Manifest {
     documents: Vec<DocumentSpec>,
     /// The union entries.
     unions: Vec<UnionSpec>,
+    /// The element type entries, including the document and union entries.
+    elements: Vec<ElementSpec>,
 }
 
 impl Manifest {
-    /// Reads the document and union entries of a naming manifest.
+    /// Reads the document, union and element type entries of a naming
+    /// manifest.
     ///
-    /// The reader ignores entry kinds that the compiler does not use. A
-    /// document or union entry without its required members gives a
-    /// [`CompileError`].
+    /// The reader keeps one element type entry for each entry with a string
+    /// `kind`, including a document or union entry. It keeps the document and
+    /// union entries as well. An entry with no `kind` stays skipped. A kept
+    /// entry without its required members gives a [`CompileError`].
     fn parse(names: &Value) -> Result<Manifest, CompileError> {
         let object = as_object(names).ok_or_else(|| error("#", "names.json is not an object"))?;
         let types = match member(object, "types") {
@@ -120,11 +135,13 @@ impl Manifest {
                 }
                 None => continue,
             };
-            if kind != "document" && kind != "union" {
-                continue;
-            }
             let name = required_string(entry, "name", position)?;
             let sites = required_strings(entry, "sites", position)?;
+            manifest.elements.push(ElementSpec {
+                name: name.clone(),
+                kind: kind.to_string(),
+                sites: sites.clone(),
+            });
             if kind == "document" {
                 let body_field = required_string(entry, "body-field", position)?;
                 manifest.documents.push(DocumentSpec {
@@ -132,7 +149,7 @@ impl Manifest {
                     body_field,
                     sites,
                 });
-            } else {
+            } else if kind == "union" {
                 let variants = match member(entry, "variants") {
                     Some(Value::Array(variants)) => variants,
                     Some(_) => {
@@ -621,6 +638,7 @@ impl Schema {
             nodes: builder.nodes,
             root,
             documents: Vec::new(),
+            elements: Vec::new(),
         };
         check_cycles(&compiled)?;
         attach_unions(
@@ -633,6 +651,7 @@ impl Schema {
         compute_admits(&mut compiled)?;
         check_combinators(&mut compiled)?;
         compiled.documents = compile_documents(&compiled, &builder.sources, &manifest)?;
+        compiled.elements = compile_elements(&builder.pointers, &manifest)?;
         Ok(compiled)
     }
 }
@@ -1130,6 +1149,67 @@ fn compile_documents(
         ));
     }
     Ok(documents)
+}
+
+/// Returns the kebab-case element-type name of a canonical name.
+///
+/// The rule inserts `-` before each ASCII uppercase letter except the first
+/// character, then makes each letter lowercase. No canonical name of the
+/// pinned manifest holds two consecutive uppercase letters.
+fn element_type_name(name: &str) -> String {
+    let mut result = String::with_capacity(name.len());
+    for (index, character) in name.chars().enumerate() {
+        if character.is_ascii_uppercase() {
+            if index > 0 {
+                result.push('-');
+            }
+            result.push(character.to_ascii_lowercase());
+        } else {
+            result.push(character);
+        }
+    }
+    result
+}
+
+/// Compiles the element types of `manifest` against the schema nodes.
+///
+/// Each element type takes the node of its first site. The sites of one type
+/// hold equal schema objects in the pinned manifest, so the first site gives
+/// the same faults as each other site. The function sorts the types by name in
+/// byte order, which is code-point order for UTF-8. It rejects an empty site
+/// list, a site with no compiled node, and two types with one element-type
+/// name.
+fn compile_elements(
+    pointers: &HashMap<String, NodeId>,
+    manifest: &Manifest,
+) -> Result<Vec<ElementType>, CompileError> {
+    let mut elements = Vec::with_capacity(manifest.elements.len());
+    let mut names = HashMap::new();
+    for spec in &manifest.elements {
+        let site = spec
+            .sites
+            .first()
+            .ok_or_else(|| error("#", format!("the type {:?} has no site", spec.name)))?;
+        let node = pointers.get(site).copied().ok_or_else(|| {
+            error(
+                site,
+                format!(
+                    "the site of the type {:?} is not a schema object",
+                    spec.name
+                ),
+            )
+        })?;
+        let name = element_type_name(&spec.name);
+        if names.insert(name.clone(), ()).is_some() {
+            return Err(error(
+                "#",
+                format!("two types have the element-type name {name:?}"),
+            ));
+        }
+        elements.push(ElementType::new(name, node, spec.kind == "single-or-many"));
+    }
+    elements.sort_by(|left, right| left.name().cmp(right.name()));
+    Ok(elements)
 }
 
 /// Returns the members of a JSON object, or `None` for another value.
@@ -1680,6 +1760,94 @@ mod tests {
             &names,
             &[("U", &["common"])],
             "the flag \"common\" is required by a branch",
+        );
+    }
+
+    /// The kebab-case rule of the element-type names.
+    #[test]
+    fn element_type_names_are_kebab_case() {
+        assert_eq!(element_type_name("Parameter"), "parameter");
+        assert_eq!(element_type_name("HashAlgorithm"), "hash-algorithm");
+        assert_eq!(
+            element_type_name("BackMatterResourceBase64"),
+            "back-matter-resource-base64"
+        );
+        assert_eq!(element_type_name("OscalDocument"), "oscal-document");
+    }
+
+    /// A synthetic manifest gives the sorted element types and their nodes.
+    #[test]
+    fn element_types_follow_the_manifest() {
+        let names = read(
+            br##"{"types":[
+                {"kind":"document","name":"TestDocument","body-field":"doc","sites":["#/oneOf/0"]},
+                {"kind":"object","name":"Zeta","sites":["#/definitions/body"]},
+                {"kind":"single-or-many","name":"Alpha","sites":["#/definitions/body"]}
+            ]}"##,
+        );
+        let compiled = Schema::compile(&schema(r#"{"type":"string"}"#), &names, &[])
+            .expect("the synthetic schema compiles");
+        let body = compiled
+            .nodes
+            .iter()
+            .position(|node| node.pointer == "#/definitions/body")
+            .expect("the body node compiles");
+        let document = compiled
+            .nodes
+            .iter()
+            .position(|node| node.pointer == "#/oneOf/0")
+            .expect("the document branch compiles");
+        let actual = compiled
+            .elements()
+            .iter()
+            .map(|element| (element.name(), element.node(), element.items()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            [
+                ("alpha", NodeId(body as u32), true),
+                ("test-document", NodeId(document as u32), false),
+                ("zeta", NodeId(body as u32), false),
+            ]
+        );
+        assert_eq!(
+            compiled.element("alpha").map(ElementType::name),
+            Some("alpha")
+        );
+        assert!(compiled.element("Alpha").is_none());
+    }
+
+    /// Each malformed element type entry gives a compile error.
+    #[test]
+    fn malformed_element_types_are_compile_errors() {
+        let manifest =
+            |entries: &str| read(format!(r#"{{"types":[{DOCUMENT_ENTRY},{entries}]}}"#).as_bytes());
+        let no_site = manifest(r#"{"kind":"object","name":"Thing","sites":[]}"#);
+        compile_error(
+            &schema("{}"),
+            &no_site,
+            &[],
+            "the type \"Thing\" has no site",
+        );
+
+        let missing_site =
+            manifest(r##"{"kind":"object","name":"Thing","sites":["#/definitions/missing"]}"##);
+        compile_error(
+            &schema("{}"),
+            &missing_site,
+            &[],
+            "the site of the type \"Thing\" is not a schema object",
+        );
+
+        let duplicate = manifest(
+            r##"{"kind":"object","name":"Parameter","sites":["#/definitions/body"]},
+               {"kind":"enum","name":"parameter","sites":["#/definitions/body"]}"##,
+        );
+        compile_error(
+            &schema("{}"),
+            &duplicate,
+            &[],
+            "two types have the element-type name \"parameter\"",
         );
     }
 }

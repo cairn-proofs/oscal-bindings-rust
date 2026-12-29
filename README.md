@@ -12,8 +12,8 @@ the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://git
 
 > [!IMPORTANT]
 > **Early development.** The public API holds the version constants, the error model, the generated typed
-> model of OSCAL 1.2.3, the document facade, the assessment period, the parse operations, and the serialize
-> operations. It does not validate a standalone element yet. The API can change without notice.
+> model of OSCAL 1.2.3, the document facade, the assessment period, the parse operations, the serialize
+> operations, and element validation. The API can change without notice.
 
 ## What works today
 
@@ -41,6 +41,12 @@ The public API, in the module `oscal_bindings::v1`, is:
   `DocumentFacade::parse_file` have the same behavior as `parse` and `parse_file`. `assessment_period` reads the
   task timing of an assessment plan or the result dates of assessment results. `AssessmentPeriod` holds the two
   optional bounds, and `DocumentBody` holds the borrowed body of one document type.
+- **Element validation.** `element_types` lists the 244 element-type names of OSCAL 1.2.3. `validate_element`
+  reads one standalone element of JSON text or bytes and a name from that list. It checks the schema object of the
+  type, and then the element context queries of the constraint manifest. It returns an `ElementValidation` with one
+  `Entry` for each failure, and each location starts at `$[0]`. An unknown type gives
+  `Category::UnknownElementType`, and a nesting depth over 128 gives `Category::LimitExceeded` with the `max-depth`
+  limit.
 
 The crate-private implementation includes:
 
@@ -52,9 +58,9 @@ The crate-private implementation includes:
 
 The [conformance report](docs/conformance.md) gives the status of each requirement. The badge above states the same
 result in one line. The corpus has 632 cases. Adapters run the `round-trip`, `parse`, `parse-typed`, `parse-file`,
-`assessment-period`, `facade`, `parse-report`, `parse-report-file`, and `parse-report-typed` cases. The other
-operations wait for their issues. The badge states the expected failures, "271 expected failures", for the cases
-that do not run. [`conformance/expected-failures.txt`](conformance/expected-failures.txt)
+`assessment-period`, `validate-element`, `element-types`, `facade`, `parse-report`, `parse-report-file`, and
+`parse-report-typed` cases. The other operations wait for their issues. The badge states the expected failures,
+"253 expected failures", for the cases that do not run. [`conformance/expected-failures.txt`](conformance/expected-failures.txt)
 lists each case with its reason.
 
 ## Installation

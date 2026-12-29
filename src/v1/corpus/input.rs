@@ -100,6 +100,16 @@ pub(crate) fn string<'a>(case: &Case<'a>, name: &str) -> Result<&'a str, String>
     }
 }
 
+/// Returns the boolean member `name` of the case.
+///
+/// A missing or non-boolean member is an error that names the member.
+pub(crate) fn boolean(case: &Case<'_>, name: &str) -> Result<bool, String> {
+    match value(case, name) {
+        Some(Value::Bool(value)) => Ok(*value),
+        _ => Err(format!("{}: {name} is not a boolean", case.id)),
+    }
+}
+
 /// Returns the string array member `name` of the case.
 ///
 /// A missing member, a non-array member, or a non-string item is an error that

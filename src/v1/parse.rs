@@ -312,24 +312,40 @@ fn constraint_entries(tree: &Value) -> Vec<Entry> {
     failures
         .iter()
         .map(|failure| {
-            let manifest_entry = manifest.entry(failure.entry);
-            let id = manifest_entry
-                .id()
-                .expect("a reportable manifest entry has an id");
-            let entry = Entry::new(
-                failure.location.to_string(),
-                format!(
-                    "the node does not meet the {} constraint {id}",
-                    manifest_entry.kind().name()
-                ),
-            )
-            .with_id(id);
-            match manifest_entry.departure() {
+            let entry = failure_entry(manifest, failure);
+            match manifest.entry(failure.entry).departure() {
                 Some(departure) => entry.with_departure(departure),
                 None => entry,
             }
         })
         .collect()
+}
+
+/// Builds the structured entry of one constraint `failure`.
+///
+/// The entry holds the location, the message with the manifest `id`, and the
+/// `id`. It has no departure: the caller adds the departure when the operation
+/// reports one. A parse error and an element result share this function, so
+/// one failure has one message in both (ELV-005).
+///
+/// Panics when the failure names an entry that has no `id`, under the same
+/// condition as [`check_constraints`].
+pub(crate) fn failure_entry(
+    manifest: &constraint::Manifest,
+    failure: &constraint::Failure<'_>,
+) -> Entry {
+    let manifest_entry = manifest.entry(failure.entry);
+    let id = manifest_entry
+        .id()
+        .expect("a reportable manifest entry has an id");
+    Entry::new(
+        failure.location.to_string(),
+        format!(
+            "the node does not meet the {} constraint {id}",
+            manifest_entry.kind().name()
+        ),
+    )
+    .with_id(id)
 }
 
 /// Reads, checks, and decodes a document for a report form.

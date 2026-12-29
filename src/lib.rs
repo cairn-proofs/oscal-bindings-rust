@@ -20,6 +20,8 @@
 //! parse, validity-check and serialize operations of the first OSCAL major
 //! version. The report forms, such as [`v1::parse_report`] and
 //! [`v1::parse_report_file`], return the document and the constraint failures.
+//! [`v1::validate_element`] checks one standalone element against a named
+//! element type, and [`v1::element_types`] lists the element-type names.
 
 #![forbid(unsafe_code)]
 

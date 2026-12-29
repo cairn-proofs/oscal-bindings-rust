@@ -125,7 +125,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 
 | Path | Role |
 |---|---|
-| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the report forms and `Report`, the validity check `is_valid`, and the serialize operations. |
+| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the report forms and `Report`, the validity check `is_valid`, the serialize operations, and the element operations `ElementValidation`, `element_types` and `validate_element`. |
 | `src/v1/facade.rs` | `DocumentFacade`, `DocumentBody`, `AssessmentPeriod`, the common accessors and the assessment-period walk. |
 | `src/v1/facade/tests.rs` | The scenario tests and the synthetic-document tests of the facade and the assessment period. |
 | `src/v1/parse.rs` | `parse`, `is_valid`, `parse_file`, the eight typed parsers, and the parse pipeline. |
@@ -134,6 +134,8 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/parse/report/tests.rs` | The scenario tests of the report forms. |
 | `src/v1/serialize.rs` | The sealed `Document` trait, `serialize` and `serialize_bytes`. |
 | `src/v1/serialize/tests.rs` | The canonical-form, key-order, null and output-path tests of serialization. |
+| `src/v1/element.rs` | `ElementValidation`, `element_types`, `validate_element`, and the element-validation pipeline. |
+| `src/v1/element/tests.rs` | The scenario tests of the element-type list and standalone element validation. |
 | `src/v1/error.rs` | `Category`, `Error`, `Entry`, `Version`. Only crate code builds them. |
 | `src/v1/json.rs`, `json/read.rs`, `json/location.rs` | Crate-private JSON tree, reader, and RFC 9535 location rendering and order. |
 | `src/v1/json/canonical.rs` | Crate-private canonical form of `docs/canonical-json.md` of the pinned archive and RFC 8785. |
@@ -160,6 +162,8 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/corpus/parse_report.rs`, `corpus/parse_report_file.rs`, `corpus/parse_report_typed.rs` | The adapters of the parse-report, parse-report-file and parse-report-typed operations. |
 | `src/v1/corpus/assessment_period.rs` | The adapter of the assessment-period operation. |
 | `src/v1/corpus/facade.rs` | The adapter of the facade operation. |
+| `src/v1/corpus/validate_element.rs` | The adapter of the validate-element operation. |
+| `src/v1/corpus/element_types.rs` | The adapter of the element-types operation. |
 | `src/v1/corpus/tests.rs` | The unit tests of the runner and the archive-backed corpus run. |
 | `src/v1/uuid.rs`, `uuid/sha1.rs` | UUID version 5, the two namespace constants, and SHA-1. |
 | `src/fuzzing.rs`, `fuzz/` | Fuzz entry points (`--cfg fuzzing` only) and the libFuzzer crate. `fuzz/` is its own workspace. |

@@ -177,6 +177,8 @@ fn adapters_follow_the_operation_order() {
             "parse-typed",
             "parse-file",
             "assessment-period",
+            "validate-element",
+            "element-types",
             "facade",
             "parse-report",
             "parse-report-file",
@@ -193,6 +195,58 @@ fn adapters_follow_the_operation_order() {
         .find(|(name, _)| *name == "parse-report")
         .expect("the parse-report adapter is present");
     assert!(report.expected.contains(&"expected-constraints"));
+}
+
+/// The element adapters report a result where the case expects an error, a
+/// validity difference, a constraint difference, a location difference, and
+/// an expected file that is not an array of strings.
+#[test]
+fn element_adapters_report_mismatches() {
+    let _guard = lock_inputs();
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-succeeds","operation":"validate-element","input":"elements/property-valid.json","element-type":"property","expected-category":"unknown-element-type"}"#,
+        &archive,
+    )
+    .expect_err("the validation returns a result");
+    assert!(
+        message.contains("the validation returns a result"),
+        "{message}"
+    );
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-valid","operation":"validate-element","input":"elements/property-valid.json","element-type":"property","expected-valid":false}"#,
+        &archive,
+    )
+    .expect_err("the validity differs");
+    assert!(message.contains("valid is"), "{message}");
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-constraints","operation":"validate-element","input":"elements/hash-wrong-length.json","element-type":"hash","expected-valid":false,"expected-constraints":[]}"#,
+        &archive,
+    )
+    .expect_err("the constraints differ");
+    assert!(message.contains("constraints"), "{message}");
+
+    let message = run_adapter(
+        "validate-element",
+        r#"{"id":"synthetic/element-locations","operation":"validate-element","input":"elements/observation-missing-collected.json","element-type":"observation","expected-valid":false,"expected-locations":["$[0]['nope']"]}"#,
+        &archive,
+    )
+    .expect_err("the locations differ");
+    assert!(message.contains("locations"), "{message}");
+
+    let message = run_adapter(
+        "element-types",
+        r#"{"id":"synthetic/element-types-shape","operation":"element-types","expected":"elements/property-valid.json"}"#,
+        &archive,
+    )
+    .expect_err("the expected file is not an array of strings");
+    assert!(message.contains("is not an array of strings"), "{message}");
 }
 
 /// The report adapters report a success where the case expects a failure,

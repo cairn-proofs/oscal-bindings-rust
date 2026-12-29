@@ -1074,3 +1074,137 @@ fn version_fault_is_one_fault_of_its_value() {
     );
     assert_eq!(entry_at(&error, 0).departure(), None);
 }
+
+/// Returns the value of the member `name` of a JSON object.
+fn manifest_member<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(members) => members
+            .iter()
+            .find_map(|(member, value)| (member == name).then_some(value)),
+        _ => None,
+    }
+}
+
+/// Resolves one RFC 6901 pointer of `names.json` against `schema`.
+fn resolve_site<'a>(schema: &'a Value, pointer: &str) -> &'a Value {
+    let rest = pointer.strip_prefix('#').expect("a site starts with '#'");
+    if rest.is_empty() {
+        return schema;
+    }
+    let path = rest
+        .strip_prefix('/')
+        .expect("a non-root site starts with '#/'");
+    let mut value = schema;
+    for token in path.split('/') {
+        let token = token.replace("~1", "/").replace("~0", "~");
+        value = match value {
+            Value::Object(members) => members
+                .iter()
+                .find_map(|(name, value)| (*name == token).then_some(value))
+                .unwrap_or_else(|| panic!("the site {pointer} resolves")),
+            Value::Array(items) => {
+                let index = token.parse::<usize>().expect("an array index");
+                &items[index]
+            }
+            _ => panic!("the site {pointer} resolves"),
+        };
+    }
+    value
+}
+
+/// The kebab-case form of a canonical name of `names.json`.
+fn kebab_case(name: &str) -> String {
+    let mut result = String::with_capacity(name.len());
+    for (index, character) in name.chars().enumerate() {
+        if character.is_ascii_uppercase() {
+            if index > 0 {
+                result.push('-');
+            }
+            result.push(character.to_ascii_lowercase());
+        } else {
+            result.push(character);
+        }
+    }
+    result
+}
+
+/// Returns the type entries of the vendored `names.json`.
+fn vendored_type_entries() -> Vec<(String, Vec<String>)> {
+    let names = parse(std::str::from_utf8(NAMES_JSON).expect("names.json is UTF-8"));
+    let Some(Value::Array(types)) = manifest_member(&names, "types") else {
+        panic!("names.json has types");
+    };
+    types
+        .iter()
+        .filter_map(|entry| {
+            let name = match manifest_member(entry, "name") {
+                Some(Value::String(name)) => name.clone(),
+                _ => return None,
+            };
+            let sites = match manifest_member(entry, "sites") {
+                Some(Value::Array(sites)) => sites
+                    .iter()
+                    .map(|site| match site {
+                        Value::String(site) => site.clone(),
+                        _ => panic!("a site is a string"),
+                    })
+                    .collect(),
+                _ => return None,
+            };
+            Some((name, sites))
+        })
+        .collect()
+}
+
+/// The schema objects at the sites of each type of `names.json` are equal.
+#[test]
+fn sites_of_one_type_are_equal() {
+    let schema = parse(std::str::from_utf8(SCHEMA_JSON).expect("the schema is UTF-8"));
+    let entries = vendored_type_entries();
+    assert_eq!(entries.len(), 244);
+    for (name, sites) in entries {
+        let Some((first, rest)) = sites.split_first() else {
+            panic!("the type {name:?} has a site");
+        };
+        let expected = resolve_site(&schema, first);
+        for site in rest {
+            assert_eq!(
+                resolve_site(&schema, site),
+                expected,
+                "the sites of the type {name:?} are equal"
+            );
+        }
+    }
+}
+
+/// The compiled element types are the sorted kebab-case names of
+/// `names.json`, and each holds the node of its first site.
+#[test]
+fn vendored_element_types() {
+    let mut expected = vendored_type_entries()
+        .into_iter()
+        .map(|(name, sites)| {
+            let site = sites
+                .into_iter()
+                .next()
+                .expect("each type of names.json has a site");
+            (kebab_case(&name), site)
+        })
+        .collect::<Vec<_>>();
+    expected.sort();
+    let schema = vendored();
+    let actual = schema
+        .elements()
+        .iter()
+        .map(|element| {
+            let pointer = schema.nodes[element.node().0 as usize].pointer.clone();
+            (element.name().to_string(), pointer)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(actual.len(), 244);
+    assert!(
+        actual.windows(2).all(|pair| pair[0].0 < pair[1].0),
+        "the element types are in ascending order"
+    );
+    assert_eq!(actual, expected);
+}
