@@ -26,6 +26,7 @@ UUID version 5 (#5).
       `3942257f-e1cf-5e06-9c6f-eeb97ecabe77`.
    3. A key with an identifier, and an empty key, are errors.
    4. An omitted input is absent from the result.
+   5. A document identifier is an item of the public type `oscal_bindings::v1::DocumentIdInput`.
 4. Each builder checks the element that it makes with the element check of `validate_element`.
    That check applies the schema object of the element type with the datatype rules of #9. Then
    it applies the element context queries of the constraint manifest. Each error of a builder is in the builder-error
@@ -39,7 +40,7 @@ UUID version 5 (#5).
 8. Add tests for BMB-001.01 to BMB-001.05, BMB-002.01, BMB-002.02, BMB-003.01 to BMB-003.04,
    BMB-004.01 to BMB-004.05, ERR-013.01 and ERR-013.02. Add a test for PRS-017.09, because that
    scenario of an existing requirement names the rlink builder.
-9. Update the record: the three `operations` entries, the statuses, the corpus result and the
+9. Update the record: the four `operations` entries, the statuses, the corpus result and the
    badge. Update the counts and the text that this change makes wrong in `README.md`,
    `docs/conformance.md`, `docs/limits.md`, `deny.toml`, `AGENTS.md`, `DEVELOPING.md`,
    `.agents/summary/dependencies.md`, `src/lib.rs` and `src/v1.rs`.
@@ -68,7 +69,7 @@ None.
    `conformance/expected-failures.txt`, `openspec/traceability.json`, `docs/conformance.md`,
    `docs/limits.md`, `README.md`, `AGENTS.md`, `DEVELOPING.md` and
    `.agents/summary/dependencies.md`.
-4. Public API: three new types. No existing operation changes its behavior.
+4. Public API: four new types, `HashBuilder`, `RlinkBuilder`, `ResourceBuilder` and `DocumentIdInput`. No existing operation changes its behavior.
 5. Dependencies: `getrandom` 0.4.4 (MIT OR Apache-2.0, Rust 1.85). `fuzz/Cargo.lock` already holds
    this version.
 6. The record: BMB-001 to BMB-004 and ERR-013 move from `not-implemented` to `implemented`. The
