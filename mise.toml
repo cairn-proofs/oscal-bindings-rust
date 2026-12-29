@@ -18,7 +18,8 @@ node = "26"
 "npm:@fission-ai/openspec" = "2.4"
 rust = "1"
 cargo-deny = "0.22"
-"npm:https://github.com/cairn-proofs/spec-ids/releases/download/v0.2.2/cairn-proofs-spec-ids-0.2.2.tgz" = "latest"
+# openspec-issue-link links a GitHub issue to its change. The preset's link-issue action runs it.
+"npm:https://github.com/cairn-proofs/spec-ids/releases/download/v0.3.0/cairn-proofs-spec-ids-0.3.0.tgz" = "latest"
 
 # The pre-commit hook reads the pinned spec artifact archive from this file. It has no default
 # path. `mise run archive` writes the file. The name holds no version, so a pin move does not
