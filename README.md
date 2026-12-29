@@ -75,11 +75,10 @@ Add the released crate to `Cargo.toml`:
 
 ```toml
 [dependencies]
-oscal-bindings = "0.1"
+oscal-bindings = "0.2"
 ```
 
-The release does not offer the back-matter builders, element validation, profile resolution, or reference
-resolution yet.
+The release does not offer profile resolution or reference resolution yet.
 
 To try code that is not released yet, depend on the repository:
 
