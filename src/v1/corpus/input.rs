@@ -104,15 +104,12 @@ pub(crate) fn string<'a>(case: &Case<'a>, name: &str) -> Result<&'a str, String>
     }
 }
 
-/// Returns the members of the `arguments` object of a builder case.
+/// Checks the `arguments` object of a builder case.
 ///
 /// `names` lists the argument names that the operation defines. A missing or
 /// non-object `arguments` member, or a member outside `names`, is an error
 /// that names the case and the argument.
-pub(crate) fn arguments<'a>(
-    case: &Case<'a>,
-    names: &[&str],
-) -> Result<&'a [(String, Value)], String> {
+pub(crate) fn arguments(case: &Case<'_>, names: &[&str]) -> Result<(), String> {
     let Some(Value::Object(members)) = value(case, "arguments") else {
         return Err(format!("{}: arguments is not an object", case.id));
     };
@@ -121,7 +118,7 @@ pub(crate) fn arguments<'a>(
             return Err(format!("{}: unknown argument {name}", case.id));
         }
     }
-    Ok(members)
+    Ok(())
 }
 
 /// Returns the raw value of argument `name`, or `None` when it is absent.
@@ -341,20 +338,15 @@ pub(crate) fn check_constraints(case: &Case<'_>, error: &Error) -> Result<(), St
         .map(|entry| (entry.id(), entry.location()))
         .collect::<Vec<_>>();
     for (id, location, _) in constraints(case, "expected-constraints")? {
-        let found = actual.iter().position(|(actual_id, actual_location)| {
+        let Some(index) = actual.iter().position(|(actual_id, actual_location)| {
             *actual_id == Some(id) && *actual_location == location
-        });
-        match found {
-            Some(index) => {
-                actual.remove(index);
-            }
-            None => {
-                return Err(format!(
-                    "{}: missing constraint failure {id} at {location}",
-                    case.id
-                ));
-            }
-        }
+        }) else {
+            return Err(format!(
+                "{}: missing constraint failure {id} at {location}",
+                case.id
+            ));
+        };
+        actual.remove(index);
     }
     if let Some((id, location)) = actual.first() {
         let id = id.unwrap_or("<none>");

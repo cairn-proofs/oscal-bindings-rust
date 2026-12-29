@@ -318,31 +318,7 @@ impl ResourceBuilder {
     ///    entry. A decoder failure is a defect of the crate and is not
     ///    recoverable.
     pub fn build(&self) -> Result<BackMatterResource, Error> {
-        let identifier = self.identifier_source();
-        let uuid = match identifier {
-            Identifier::Explicit(identifier) => identifier,
-            Identifier::Derived(uuid) | Identifier::Generated(uuid) => uuid,
-            Identifier::Invalid => {
-                return Err(Error::new(
-                    Category::Builder,
-                    "the resource has a key and an identifier",
-                ));
-            }
-            Identifier::EmptyKey => {
-                return Err(Error::new(
-                    Category::Builder,
-                    "the key of the resource is empty",
-                ));
-            }
-            Identifier::Random(error) => {
-                return Err(Error::new(
-                    Category::Builder,
-                    format!(
-                        "the operating system gives no random bytes for the resource identifier: {error}"
-                    ),
-                ));
-            }
-        };
+        let uuid = self.identifier_source()?;
         let mut members = vec![("uuid".to_owned(), Value::String(uuid))];
         if let Some(title) = &self.title {
             members.push(("title".to_owned(), Value::String(title.clone())));
@@ -366,50 +342,40 @@ impl ResourceBuilder {
 }
 
 impl ResourceBuilder {
-    /// Selects the identifier source of one build.
+    /// Selects the identifier of one build, or returns its input error.
     ///
     /// The caller has not changed the builder, so repeated builds without a
     /// key or an identifier each generate a new UUID.
-    fn identifier_source(&self) -> Identifier {
+    fn identifier_source(&self) -> Result<String, Error> {
         if self.key.is_some() && self.identifier.is_some() {
-            return Identifier::Invalid;
+            return Err(Error::new(
+                Category::Builder,
+                "the resource has a key and an identifier",
+            ));
         }
         if let Some(key) = &self.key {
             if key.is_empty() {
-                return Identifier::EmptyKey;
+                return Err(Error::new(
+                    Category::Builder,
+                    "the key of the resource is empty",
+                ));
             }
-            return Identifier::Derived(
-                uuid::Uuid::v5(BACK_MATTER_RESOURCE_NAMESPACE, key).to_string(),
-            );
+            return Ok(uuid::Uuid::v5(BACK_MATTER_RESOURCE_NAMESPACE, key).to_string());
         }
         if let Some(identifier) = &self.identifier {
-            return Identifier::Explicit(identifier.clone());
+            return Ok(identifier.clone());
         }
         let mut random = [0_u8; 16];
         if let Err(error) = getrandom::fill(&mut random) {
-            return Identifier::Random(error.to_string());
+            return Err(Error::new(
+                Category::Builder,
+                format!(
+                    "the operating system gives no random bytes for the resource identifier: {error}"
+                ),
+            ));
         }
-        Identifier::Generated(uuid::Uuid::v4(random).to_string())
+        Ok(uuid::Uuid::v4(random).to_string())
     }
-}
-
-/// The identifier source of one resource build.
-///
-/// The invalid and error variants let [`ResourceBuilder::build`] return the
-/// first error of decision 4 before it assembles the element.
-enum Identifier {
-    /// The caller supplied identifier text.
-    Explicit(String),
-    /// The UUID version 5 derived from the key.
-    Derived(String),
-    /// A fresh UUID version 4.
-    Generated(String),
-    /// Both a key and an identifier were supplied.
-    Invalid,
-    /// The supplied key is empty.
-    EmptyKey,
-    /// The operating system supplied no random bytes.
-    Random(String),
 }
 
 /// Holds one raw document identifier for [`ResourceBuilder::document_ids`].
