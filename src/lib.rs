@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Rust binding of the OSCAL bindings contract.
+//! OSCAL library for Rust: typed models, parse, validate and serialize.
 //!
 //! The crate exposes one module per OSCAL major version. The module [`v1`] holds
 //! the version constants, the error model, the typed model, and the public

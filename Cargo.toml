@@ -26,7 +26,10 @@ repository = "https://github.com/cairn-proofs/oscal-bindings-rust"
 [package]
 name = "oscal-bindings"
 version = "0.2.0"
-description = "Rust binding of the OSCAL bindings contract"
+description = "OSCAL library for Rust: parse, validate, build and serialize NIST OSCAL JSON and YAML as typed structs"
+keywords = ["oscal", "nist", "compliance", "grc", "security"]
+categories = ["parser-implementations", "data-structures"]
+documentation = "https://docs.rs/oscal-bindings"
 readme = "README.md"
 include = ["/src/", "/data/", "/LICENSE", "/NOTICE", "/README.md"]
 edition.workspace = true
