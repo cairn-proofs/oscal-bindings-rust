@@ -120,7 +120,7 @@ fn document(path: &str) -> OscalDocument {
 
 /// An answer with the bytes of `path` and the request URI as retrieval URI.
 fn answer(uri: &str, path: &str) -> (String, Answer) {
-    (uri.to_string(), Answer::Bytes(file(path), uri.to_string()))
+    answer_at(uri, path, uri)
 }
 
 /// An answer with the bytes of `path` and `retrieval` as retrieval URI.

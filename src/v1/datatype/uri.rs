@@ -647,10 +647,7 @@ pub(crate) fn remove_dot_segments(path: &str) -> String {
 
 /// Removes the last segment and its preceding slash from `output`.
 fn remove_last_segment(output: &mut String) {
-    match output.rfind('/') {
-        Some(index) => output.truncate(index),
-        None => output.clear(),
-    }
+    output.truncate(output.rfind('/').unwrap_or(0));
 }
 
 #[cfg(test)]

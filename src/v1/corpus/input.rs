@@ -51,8 +51,10 @@ type ReportResult = Result<(Vec<u8>, Vec<Entry>), Error>;
 pub(crate) enum ResolverReply {
     /// The bytes of an archive file and their retrieval URI.
     Bytes(Vec<u8>, String),
-    /// An error category. Only not-found and read-error are valid.
-    Category(Category),
+    /// A not-found error.
+    NotFound,
+    /// A read error.
+    Read,
 }
 
 /// The entries of a resolver table, with the error text of each malformed
@@ -89,12 +91,7 @@ fn resolver_entry(
             case.id
         ));
     };
-    let member = |name: &str| {
-        members
-            .iter()
-            .find(|(candidate, _)| candidate == name)
-            .map(|(_, value)| value)
-    };
+    let member = |name: &str| member_value(members, name);
     if let Some(input) = member("input") {
         let Value::String(input) = input else {
             return Err(format!(
@@ -127,8 +124,8 @@ fn resolver_entry(
             ));
         };
         return match category.as_str() {
-            "not-found" => Ok(ResolverReply::Category(Category::NotFound)),
-            "read-error" => Ok(ResolverReply::Category(Category::Read)),
+            "not-found" => Ok(ResolverReply::NotFound),
+            "read-error" => Ok(ResolverReply::Read),
             _ => Err(format!(
                 "{}: the resolver entry {uri} has category {category}",
                 case.id

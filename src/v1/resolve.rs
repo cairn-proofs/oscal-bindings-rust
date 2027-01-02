@@ -194,21 +194,19 @@ pub fn resolve_import<R: Resolver + ?Sized>(
     base_uri: Option<&str>,
     resolver: &mut R,
 ) -> Result<ResolvedImport, Error> {
-    let base = match base_uri {
-        Some(text) => match uri::parse_uri(text) {
-            Ok(base) => Some(base),
-            Err(error) => {
-                return Err(Error::new(
+    let base = base_uri
+        .map(|text| {
+            uri::parse_uri(text).map_err(|error| {
+                Error::new(
                     Category::Reference,
                     format!(
                         "the base URI is not an absolute URI: {text}: {} at byte {}",
                         error.reason, error.offset
                     ),
-                ));
-            }
-        },
-        None => None,
-    };
+                )
+            })
+        })
+        .transpose()?;
 
     let mut cache = Vec::new();
     resolve_one(
@@ -334,7 +332,7 @@ fn resolve_one<R: Resolver + ?Sized>(
     base: Option<&uri::Reference<'_>>,
     base_uri: Option<&str>,
     resolver: &mut R,
-    cache: &mut Vec<Option<ResolvedImport>>,
+    cache: &mut Vec<ResolvedImport>,
 ) -> Result<ResolvedImport, Error> {
     let selected = select(document, reference)?;
 
@@ -363,11 +361,9 @@ fn resolve_one<R: Resolver + ?Sized>(
                         cache,
                     )?;
                     debug_assert_eq!(cache.len(), earlier);
-                    cache.push(Some(resolved));
+                    cache.push(resolved);
                 }
-                let target = cache[earlier]
-                    .as_ref()
-                    .expect("the cache holds each resolved earlier import");
+                let target = &cache[earlier];
                 if let Some(resource) = resource_with_uuid(back_matter(&target.document), uuid) {
                     let target_base = target.base_uri.as_deref();
                     let target_reference = target_base.and_then(|text| uri::parse_uri(text).ok());
@@ -427,42 +423,44 @@ fn resolve_resource<R: Resolver + ?Sized>(
     base_uri: Option<&str>,
     resolver: &mut R,
 ) -> Result<ResolvedImport, Error> {
-    let rlink = resource.rlinks.iter().find(|rlink| {
-        rlink
-            .media_type
-            .as_deref()
-            .is_none_or(|media_type| media_kind(media_type) == MediaKind::Json)
-    });
+    let rlink = resource
+        .rlinks
+        .iter()
+        .find(|rlink| is_json_candidate(rlink.media_type.as_deref()));
     if let Some(rlink) = rlink {
         return resolve_rlink(rlink, reference, reference_text, base, resolver);
     }
 
-    if let Some(base64_object) = &resource.base64 {
-        let readable = base64_object
-            .media_type
-            .as_deref()
-            .is_none_or(|media_type| media_kind(media_type) == MediaKind::Json);
-        if readable {
-            let label = format!("the base64 object of resource {uuid}");
-            let bytes = base64::decode(&base64_object.value).ok_or_else(|| {
-                Error::new(
-                    Category::Reference,
-                    format!("the base64 object of resource {uuid} is not valid base64"),
-                )
-            })?;
-            let document = parse_target(&bytes, &label)?;
-            check_document_type(reference, reference_text, &document)?;
-            return Ok(ResolvedImport {
-                document,
-                base_uri: base_uri.map(str::to_string),
-            });
-        }
+    let base64_object = resource
+        .base64
+        .as_ref()
+        .filter(|object| is_json_candidate(object.media_type.as_deref()));
+    if let Some(base64_object) = base64_object {
+        let label = format!("the base64 object of resource {uuid}");
+        let bytes = base64::decode(&base64_object.value).ok_or_else(|| {
+            Error::new(
+                Category::Reference,
+                format!("the base64 object of resource {uuid} is not valid base64"),
+            )
+        })?;
+        let document = parse_target(&bytes, &label)?;
+        check_document_type(reference, reference_text, &document)?;
+        return Ok(ResolvedImport {
+            document,
+            base_uri: base_uri.map(str::to_string),
+        });
     }
 
     Err(Error::new(
         Category::Reference,
         format!("the resource {uuid} has no rlink or base64 object that the binding can read"),
     ))
+}
+
+/// Tells whether an `rlink` or `base64` object has no media type or a JSON
+/// media type.
+fn is_json_candidate(media_type: Option<&str>) -> bool {
+    media_type.is_none_or(|media_type| media_kind(media_type) == MediaKind::Json)
 }
 
 /// Reads and parses the target of one `rlink`.
@@ -563,7 +561,7 @@ fn check_hash(
             ));
         }
     };
-    if digest != expected.to_ascii_lowercase() {
+    if !digest.eq_ignore_ascii_case(expected) {
         return Err(Error::new(
             Category::Integrity,
             format!(
@@ -577,10 +575,11 @@ fn check_hash(
 
 /// Writes the bytes as lowercase hexadecimal digits.
 fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut text = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
-        text.push(char::from_digit(u32::from(byte >> 4), 16).expect("a hexadecimal digit"));
-        text.push(char::from_digit(u32::from(byte & 0x0f), 16).expect("a hexadecimal digit"));
+        text.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        text.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
     }
     text
 }
@@ -618,16 +617,11 @@ fn media_kind(media_type: &str) -> MediaKind {
         .next()
         .unwrap_or("")
         .trim_matches([' ', '\t']);
-    if essence.eq_ignore_ascii_case("application/json")
-        || essence
-            .get(essence.len().saturating_sub(5)..)
-            .is_some_and(|suffix| suffix.eq_ignore_ascii_case("+json"))
-    {
+    let suffix = essence.get(essence.len().saturating_sub(5)..).unwrap_or("");
+    if essence.eq_ignore_ascii_case("application/json") || suffix.eq_ignore_ascii_case("+json") {
         MediaKind::Json
     } else if essence.eq_ignore_ascii_case("application/yaml")
-        || essence
-            .get(essence.len().saturating_sub(5)..)
-            .is_some_and(|suffix| suffix.eq_ignore_ascii_case("+yaml"))
+        || suffix.eq_ignore_ascii_case("+yaml")
     {
         MediaKind::Yaml
     } else {
@@ -699,18 +693,10 @@ fn check_document_type(
     if allowed.contains(&actual) {
         return Ok(());
     }
-    let expected = allowed
-        .iter()
-        .map(|key| format!("a {key}"))
-        .collect::<Vec<_>>();
-    let expected = match expected.as_slice() {
-        [one] => one.clone(),
-        [first, second] => format!("{first} or {second}"),
-        _ => format!(
-            "{} or {}",
-            expected[..expected.len() - 1].join(", "),
-            expected[expected.len() - 1]
-        ),
+    let expected = match allowed {
+        [one] => format!("a {one}"),
+        [first, second] => format!("a {first} or a {second}"),
+        _ => unreachable!("each import reference allows one or two document types"),
     };
     Err(Error::new(
         Category::DocumentTypeMismatch,

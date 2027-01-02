@@ -25,7 +25,7 @@ use xtask::Archive;
 use super::{Adapter, Case, input};
 use crate::v1::json::Value;
 use crate::v1::{
-    Category, ImportReference, ResolverError, Retrieved, parse, resolve_import, serialize_bytes,
+    ImportReference, ResolverError, Retrieved, parse, resolve_import, serialize_bytes,
 };
 
 /// The adapter of `resolve-import`.
@@ -63,15 +63,10 @@ fn run(case: &Case<'_>, archive: &Archive) -> Result<(), String> {
                 Some((_, Ok(input::ResolverReply::Bytes(bytes, retrieval_uri)))) => {
                     Ok(Retrieved::new(bytes.clone(), retrieval_uri.clone()))
                 }
-                Some((_, Ok(input::ResolverReply::Category(Category::NotFound)))) => {
+                Some((_, Ok(input::ResolverReply::NotFound))) => {
                     Err(ResolverError::not_found("not found"))
                 }
-                Some((_, Ok(input::ResolverReply::Category(Category::Read)))) => {
-                    Err(ResolverError::read("read error"))
-                }
-                Some((_, Ok(input::ResolverReply::Category(category)))) => Err(
-                    ResolverError::read(format!("unexpected category {category:?}")),
-                ),
+                Some((_, Ok(input::ResolverReply::Read))) => Err(ResolverError::read("read error")),
                 Some((_, Err(error))) => {
                     if malformed.is_none() {
                         malformed = Some(error.clone());
