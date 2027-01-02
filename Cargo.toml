@@ -41,6 +41,8 @@ repository.workspace = true
 getrandom = "0.4.4"
 ryu-js = "1.0.4"
 regex = "1.13.2"
+sha2 = { version = "0.11", default-features = false }
+sha3 = { version = "0.12", default-features = false }
 
 [dev-dependencies]
 xtask = { path = "xtask" }

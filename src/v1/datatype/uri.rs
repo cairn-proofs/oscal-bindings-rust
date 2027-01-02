@@ -542,11 +542,119 @@ fn is_reg_name_character(byte: u8) -> bool {
     is_unreserved(byte) || is_sub_delimiter(byte)
 }
 
+/// Resolves `reference` against `base` by RFC 3986, Section 5.2.2, in its
+/// strict form.
+///
+/// A reference with a scheme is absolute, also when its scheme equals the
+/// scheme of the base. The result holds no fragment. The function changes no
+/// case and no percent-encoding. With `base` `None`, a reference with a
+/// scheme gives its own components with the dot segments removed, and a
+/// relative reference gives `None`.
+///
+/// The base must be the result of [`parse_uri`], so it has a scheme. The
+/// function ignores the fragment of the base.
+pub(crate) fn resolve(base: Option<&Reference<'_>>, reference: &Reference<'_>) -> Option<String> {
+    let mut scheme = reference.scheme;
+    let mut authority = reference.authority;
+    let mut query = reference.query;
+
+    let path = if scheme.is_some() {
+        remove_dot_segments(reference.path)
+    } else {
+        let base = base?;
+        scheme = base.scheme;
+        if authority.is_some() {
+            remove_dot_segments(reference.path)
+        } else {
+            authority = base.authority;
+            if reference.path.is_empty() {
+                if query.is_none() {
+                    query = base.query;
+                }
+                base.path.to_string()
+            } else if reference.path.starts_with('/') {
+                remove_dot_segments(reference.path)
+            } else {
+                remove_dot_segments(&merge_paths(base, reference.path))
+            }
+        }
+    };
+
+    let mut target = String::new();
+    if let Some(scheme) = scheme {
+        target.push_str(scheme);
+        target.push(':');
+    }
+    if let Some(authority) = authority {
+        target.push_str("//");
+        target.push_str(authority);
+    }
+    target.push_str(&path);
+    if let Some(query) = query {
+        target.push('?');
+        target.push_str(query);
+    }
+    Some(target)
+}
+
+/// Returns the path of `reference` merged with the path of `base` by RFC 3986,
+/// Section 5.2.3.
+fn merge_paths(base: &Reference<'_>, reference_path: &str) -> String {
+    if base.authority.is_some() && base.path.is_empty() {
+        format!("/{reference_path}")
+    } else {
+        let end = base.path.rfind('/').map_or(0, |index| index + 1);
+        format!("{}{reference_path}", &base.path[..end])
+    }
+}
+
+/// Removes the dot segments of `path` by RFC 3986, Section 5.2.4.
+///
+/// A `..` segment above the root gives no segment above the root. The
+/// function reads the input once and does not recurse.
+pub(crate) fn remove_dot_segments(path: &str) -> String {
+    let mut input = path;
+    let mut output = String::with_capacity(path.len());
+    while !input.is_empty() {
+        if let Some(rest) = input.strip_prefix("../") {
+            input = rest;
+        } else if let Some(rest) = input.strip_prefix("./") {
+            input = rest;
+        } else if input.starts_with("/./") {
+            input = &input[2..];
+        } else if input == "/." {
+            input = "/";
+        } else if input.starts_with("/../") {
+            input = &input[3..];
+            remove_last_segment(&mut output);
+        } else if input == "/.." {
+            input = "/";
+            remove_last_segment(&mut output);
+        } else if input == "." || input == ".." {
+            input = "";
+        } else {
+            let end = if let Some(rest) = input.strip_prefix('/') {
+                rest.find('/').map_or(input.len(), |index| index + 1)
+            } else {
+                input.find('/').unwrap_or(input.len())
+            };
+            output.push_str(&input[..end]);
+            input = &input[end..];
+        }
+    }
+    output
+}
+
+/// Removes the last segment and its preceding slash from `output`.
+fn remove_last_segment(output: &mut String) {
+    output.truncate(output.rfind('/').unwrap_or(0));
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         BRACKET, CHARACTER, COLON, IP_LITERAL, PERCENT, PORT, Reference, SCHEME, UriError,
-        parse_reference, parse_uri,
+        parse_reference, parse_uri, remove_dot_segments, resolve,
     };
 
     /// The text, scheme, authority, path, query and fragment of one example.
@@ -891,5 +999,109 @@ mod tests {
         for text in ["/a:b", "a/b:c", "//h/a:b"] {
             assert!(parse_reference(text).is_ok(), "{text:?} parses");
         }
+    }
+
+    /// Each normal and abnormal example of RFC 3986, Sections 5.4.1 and
+    /// 5.4.2, resolves against `http://a/b/c/d;p?q`. The expected texts carry
+    /// no fragment.
+    #[test]
+    fn resolve_gives_the_rfc_3986_examples() {
+        let base = parse_uri("http://a/b/c/d;p?q").unwrap();
+        let examples = [
+            ("g:h", "g:h"),
+            ("g", "http://a/b/c/g"),
+            ("./g", "http://a/b/c/g"),
+            ("g/", "http://a/b/c/g/"),
+            ("/g", "http://a/g"),
+            ("//g", "http://g"),
+            ("?y", "http://a/b/c/d;p?y"),
+            ("g?y", "http://a/b/c/g?y"),
+            ("#s", "http://a/b/c/d;p?q"),
+            ("g#s", "http://a/b/c/g"),
+            ("g?y#s", "http://a/b/c/g?y"),
+            (";x", "http://a/b/c/;x"),
+            ("g;x", "http://a/b/c/g;x"),
+            ("g;x?y#s", "http://a/b/c/g;x?y"),
+            ("", "http://a/b/c/d;p?q"),
+            (".", "http://a/b/c/"),
+            ("./", "http://a/b/c/"),
+            ("..", "http://a/b/"),
+            ("../", "http://a/b/"),
+            ("../g", "http://a/b/g"),
+            ("../..", "http://a/"),
+            ("../../", "http://a/"),
+            ("../../g", "http://a/g"),
+            ("../../../g", "http://a/g"),
+            ("../../../../g", "http://a/g"),
+            ("/./g", "http://a/g"),
+            ("/../g", "http://a/g"),
+            ("g.", "http://a/b/c/g."),
+            (".g", "http://a/b/c/.g"),
+            ("g..", "http://a/b/c/g.."),
+            ("..g", "http://a/b/c/..g"),
+            ("./../g", "http://a/b/g"),
+            ("./g/.", "http://a/b/c/g/"),
+            ("g/./h", "http://a/b/c/g/h"),
+            ("g/../h", "http://a/b/c/h"),
+            ("g;x=1/./y", "http://a/b/c/g;x=1/y"),
+            ("g;x=1/../y", "http://a/b/c/y"),
+            ("g?y/./x", "http://a/b/c/g?y/./x"),
+            ("g?y/../x", "http://a/b/c/g?y/../x"),
+            ("g#s/./x", "http://a/b/c/g"),
+            ("g#s/../x", "http://a/b/c/g"),
+            ("http:g", "http:g"),
+        ];
+        for (reference, expected) in examples {
+            let reference = parse_reference(reference).unwrap();
+            assert_eq!(
+                resolve(Some(&base), &reference).as_deref(),
+                Some(expected),
+                "{reference}"
+            );
+        }
+    }
+
+    /// Without a base, an absolute reference loses its dot segments and its
+    /// fragment, and a relative reference gives `None`.
+    #[test]
+    fn resolve_without_a_base() {
+        let absolute = parse_reference("https://example.org/a/../b#fragment").unwrap();
+        assert_eq!(
+            resolve(None, &absolute).as_deref(),
+            Some("https://example.org/b")
+        );
+        let relative = parse_reference("../b").unwrap();
+        assert_eq!(resolve(None, &relative), None);
+    }
+
+    /// The examples of RFC 3986, Section 5.2.4, and paths above the root give
+    /// the expected result.
+    #[test]
+    fn remove_dot_segments_of_section_5_2_4() {
+        for (path, expected) in [
+            ("/a/b/c/./../../g", "/a/g"),
+            ("mid/content=5/../6", "mid/6"),
+            ("/..", "/"),
+            ("/.", "/"),
+            ("..", ""),
+            (".", ""),
+        ] {
+            assert_eq!(remove_dot_segments(path), expected, "{path:?}");
+        }
+    }
+
+    /// A long path of dot segments keeps its RFC 3986 result without the
+    /// quadratic byte movement of the old front-draining implementation.
+    #[test]
+    fn long_dot_segment_paths_resolve_in_one_pass() {
+        let path = "/a/..".repeat(200_000);
+        assert_eq!(remove_dot_segments(&path), "/");
+
+        let reference_text = format!("https://example.org{path}");
+        let reference = parse_reference(&reference_text).unwrap();
+        assert_eq!(
+            resolve(None, &reference).as_deref(),
+            Some("https://example.org/")
+        );
     }
 }

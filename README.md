@@ -40,8 +40,8 @@ To try code that is not released yet, depend on the repository:
 oscal-bindings = { git = "https://github.com/cairn-proofs/oscal-bindings-rust" }
 ```
 
-The crate needs Rust 1.85 or later, uses edition 2024, forbids `unsafe` code, and has three dependencies:
-`getrandom`, `regex`, and `ryu-js`.
+The crate needs Rust 1.85 or later, uses edition 2024, forbids `unsafe` code, and has five dependencies:
+`getrandom`, `regex`, `ryu-js`, `sha2`, and `sha3`.
 
 ## Quick start
 

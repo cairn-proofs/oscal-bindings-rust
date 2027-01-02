@@ -35,6 +35,9 @@
 //! [`HashBuilder`], [`RlinkBuilder`] and [`ResourceBuilder`] build validated
 //! back-matter elements, and [`DocumentIdInput`] holds one raw document
 //! identifier for a resource.
+//! [`resolve_import`] reads the target of one import reference of a document
+//! through the [`Resolver`] of the caller, and [`ImportReference`] names the
+//! import.
 
 mod error;
 
@@ -50,6 +53,7 @@ mod builder;
 mod element;
 mod facade;
 mod parse;
+mod resolve;
 mod serialize;
 
 pub use builder::{DocumentIdInput, HashBuilder, ResourceBuilder, RlinkBuilder};
@@ -62,6 +66,9 @@ pub use parse::{
     parse_report_assessment_results, parse_report_catalog, parse_report_component_definition,
     parse_report_file, parse_report_mapping_collection, parse_report_plan_of_action_and_milestones,
     parse_report_profile, parse_report_system_security_plan, parse_system_security_plan,
+};
+pub use resolve::{
+    ImportReference, ResolvedImport, Resolver, ResolverError, Retrieved, resolve_import,
 };
 pub use serialize::{Document, serialize, serialize_bytes};
 

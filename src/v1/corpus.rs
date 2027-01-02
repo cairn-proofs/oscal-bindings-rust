@@ -51,6 +51,7 @@ mod parse_report;
 mod parse_report_file;
 mod parse_report_typed;
 mod parse_typed;
+mod resolve_import;
 mod round_trip;
 mod validate_element;
 
@@ -207,9 +208,9 @@ pub(crate) struct Adapter {
 ///
 /// The adapters run the round-trip, parse, typed parse, file parse,
 /// assessment-period, validate-element, element-types, build-resource,
-/// build-hash, build-rlink, facade, `parse-report`, `parse-report-file`, and
-/// `parse-report-typed` cases. An operation issue adds one module below
-/// `src/v1/corpus/` and one entry here.
+/// build-hash, build-rlink, facade, resolve-import, `parse-report`,
+/// `parse-report-file`, and `parse-report-typed` cases. An operation issue
+/// adds one module below `src/v1/corpus/` and one entry here.
 pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[
     ("round-trip", round_trip::ADAPTER),
     ("parse", parse::ADAPTER),
@@ -222,6 +223,7 @@ pub(crate) const ADAPTERS: &[(&str, Adapter)] = &[
     ("build-hash", build_hash::ADAPTER),
     ("build-rlink", build_rlink::ADAPTER),
     ("facade", facade::ADAPTER),
+    ("resolve-import", resolve_import::ADAPTER),
     ("parse-report", parse_report::ADAPTER),
     ("parse-report-file", parse_report_file::ADAPTER),
     ("parse-report-typed", parse_report_typed::ADAPTER),

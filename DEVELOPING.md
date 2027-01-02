@@ -28,6 +28,8 @@ src/v1/element.rs    element_types, validate_element, ElementValidation and the 
 src/v1/element/tests.rs  the scenario tests of the element-type list and element validation
 src/v1/builder.rs      HashBuilder, RlinkBuilder, ResourceBuilder and DocumentIdInput
 src/v1/builder/tests.rs  the scenario tests and synthetic-element tests of the builders
+src/v1/resolve.rs      resolve_import, the import reference resolution and its unit tests
+src/v1/resolve/tests.rs  the scenario tests and the digest tests of import reference resolution
 src/v1/error.rs       Category, Error, Entry, Version and their unit tests
 src/v1/json.rs        the JSON tree, the depth limit, Value and Value::visit
 src/v1/json/canonical.rs  the canonical JSON form and its unit tests
@@ -57,8 +59,8 @@ src/v1/constraint/kinds.rs  the seven constraint kinds
 src/v1/constraint/tests.rs  the scenario tests, the corpus tests and the benchmark of the check
 src/v1/datatype.rs  the datatype checks, the RFC 3339 datetime type and the RFC 3986 parser
 src/v1/datatype/datetime.rs  the RFC 3339 datetime type and its unit tests
-src/v1/datatype/uri.rs  the RFC 3986 URI-reference parser and its unit tests
-src/v1/datatype/base64.rs  the base64 check of RFC 4648 and its unit tests
+src/v1/datatype/uri.rs  the RFC 3986 URI-reference parser, reference resolution and its unit tests
+src/v1/datatype/base64.rs  the base64 check and decoder of RFC 4648 and their unit tests
 src/v1/datatype/tests.rs  the scenario-vector tests and the archive tests of the datatype checks
 src/v1/schema.rs      the schema check, the vendored data and the required flags
 src/v1/schema/compile.rs  the compiler of the schema and of names.json, and its unit tests
@@ -78,6 +80,7 @@ src/v1/corpus/parse_report_file.rs  the adapter of the parse-report-file operati
 src/v1/corpus/parse_report_typed.rs  the adapter of the parse-report-typed operation
 src/v1/corpus/assessment_period.rs  the adapter of the assessment-period operation
 src/v1/corpus/facade.rs  the adapter of the facade operation
+src/v1/corpus/resolve_import.rs  the adapter of the resolve-import operation
 src/v1/corpus/validate_element.rs  the adapter of the validate-element operation
 src/v1/corpus/element_types.rs  the adapter of the element-types operation
 src/v1/corpus/build_resource.rs  the adapter of the build-resource operation
