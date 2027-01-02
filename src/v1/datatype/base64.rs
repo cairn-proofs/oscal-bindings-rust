@@ -15,8 +15,9 @@
 
 //! The base64 rule of RFC 4648, Section 4.
 //!
-//! The check reads the text form only. It decodes no data, because a caller
-//! needs the validity of the encoding and not its bytes.
+//! The module checks the text form and decodes it. [`is_valid`] decides
+//! whether a value is a padded encoding with zero pad bits, and [`decode`]
+//! gives its bytes.
 
 /// Tells whether `text` is a base64 encoding with padding and zero pad bits.
 ///
@@ -66,9 +67,34 @@ fn decode_value(byte: u8) -> u8 {
     }
 }
 
+/// Decodes the base64 encoding of `text` by RFC 4648, Section 4.
+///
+/// The function gives `None` when [`is_valid`] rejects `text`. The empty text
+/// gives an empty vector.
+pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
+    if !is_valid(text) {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.chunks_exact(4) {
+        let first = decode_value(chunk[0]);
+        let second = decode_value(chunk[1]);
+        decoded.push((first << 2) | (second >> 4));
+        if chunk[2] != b'=' {
+            let third = decode_value(chunk[2]);
+            decoded.push((second << 4) | (third >> 2));
+            if chunk[3] != b'=' {
+                decoded.push((third << 6) | decode_value(chunk[3]));
+            }
+        }
+    }
+    Some(decoded)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_valid;
+    use super::{decode, is_valid};
 
     /// Each encoding has a length that is a multiple of four and zero pad bits.
     #[test]
@@ -87,5 +113,27 @@ mod tests {
         ] {
             assert!(!is_valid(text), "{text:?} is not a valid base64 encoding");
         }
+    }
+
+    /// The vectors of RFC 4648, Section 10, decode to their bytes, and an
+    /// invalid encoding gives no bytes.
+    #[test]
+    fn decode_gives_the_rfc_4648_vectors() {
+        for (text, expected) in [
+            ("", ""),
+            ("Zg==", "f"),
+            ("Zm8=", "fo"),
+            ("Zm9v", "foo"),
+            ("Zm9vYg==", "foob"),
+            ("Zm9vYmE=", "fooba"),
+            ("Zm9vYmFy", "foobar"),
+        ] {
+            assert_eq!(
+                decode(text).as_deref(),
+                Some(expected.as_bytes()),
+                "{text:?}"
+            );
+        }
+        assert_eq!(decode("QR=="), None);
     }
 }

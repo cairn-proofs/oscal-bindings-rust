@@ -40,59 +40,10 @@ yaml-parse/oscal-version-major-2 not run: the binding offers no YAML
 yaml-parse/boolean-form not run: the binding offers no YAML
 yaml-parse/number-form not run: the binding offers no YAML
 yaml-parse/plus-sign not run: the binding offers no YAML
-resolve-import/nist-rev5-low-baseline not run: no adapter for resolve-import
-resolve-import/ssp-resource-with-zip-rlink not run: no adapter for resolve-import
-resolve-import/ap-xml-target not run: no adapter for resolve-import
-resolve-import/ar-xml-target not run: no adapter for resolve-import
-resolve-import/poam-xml-target not run: no adapter for resolve-import
 resolve-link/ssp-link-to-component not run: no adapter for resolve-link
-resolve-import/absolute-href not run: no adapter for resolve-import
-resolve-import/resolver-not-found not run: no adapter for resolve-import
-resolve-import/resolver-read-error not run: no adapter for resolve-import
-resolve-import/base-uri-relative not run: no adapter for resolve-import
-resolve-import/base-uri-relative-absolute-href not run: no adapter for resolve-import
-resolve-import/base-uri-with-fragment not run: no adapter for resolve-import
-resolve-import/relative-href not run: no adapter for resolve-import
-resolve-import/relative-href-no-base-uri not run: no adapter for resolve-import
-resolve-import/href-with-fragment not run: no adapter for resolve-import
-resolve-import/absolute-href-dot-segments not run: no adapter for resolve-import
-resolve-import/absolute-href-host-case not run: no adapter for resolve-import
-resolve-import/more-dot-segments-than-base-path not run: no adapter for resolve-import
-resolve-import/strict-parser not run: no adapter for resolve-import
-resolve-import/retrieval-uri-after-redirect not run: no adapter for resolve-import
-resolve-import/retrieval-uri-relative not run: no adapter for resolve-import
-resolve-import/profile-imports-ssp not run: no adapter for resolve-import
-resolve-import/json-after-line-feed not run: no adapter for resolve-import
 resolve-import/yaml-target not run: the binding offers no YAML
-resolve-import/yaml-target-without-yaml not run: no adapter for resolve-import
-resolve-import/fragment-no-resource not run: no adapter for resolve-import
-resolve-import/fragment-in-another-import not run: no adapter for resolve-import
-resolve-import/fragment-uuid-case not run: no adapter for resolve-import
-resolve-import/first-candidate-fails not run: no adapter for resolve-import
-resolve-import/xml-rlink-then-base64 not run: no adapter for resolve-import
-resolve-import/xml-rlink-then-base64-no-base-uri not run: no adapter for resolve-import
-resolve-import/yaml-rlink-before-json-rlink not run: no adapter for resolve-import
-resolve-import/yaml-rlink-without-yaml not run: no adapter for resolve-import
 resolve-import/yaml-rlink-and-base64-with-yaml not run: the binding offers no YAML
-resolve-import/yaml-rlink-and-base64-without-yaml not run: no adapter for resolve-import
-resolve-import/yaml-base64-without-yaml not run: no adapter for resolve-import
-resolve-import/rlink-href-fragment not run: no adapter for resolve-import
-resolve-import/hash-matches not run: no adapter for resolve-import
-resolve-import/hash-differs not run: no adapter for resolve-import
-resolve-import/hash-uppercase not run: no adapter for resolve-import
-resolve-import/hash-algorithm-unsupported not run: no adapter for resolve-import
-resolve-import/hash-matches-and-unsupported not run: no adapter for resolve-import
-resolve-import/media-type-with-parameter not run: no adapter for resolve-import
 resolve-import/oscal-yaml-media-type-with-yaml not run: the binding offers no YAML
-resolve-import/oscal-yaml-media-type-without-yaml not run: no adapter for resolve-import
-resolve-import/component-definition-imports-component-definition not run: no adapter for resolve-import
-resolve-import/component-definition-fragment-in-earlier-import not run: no adapter for resolve-import
-resolve-import/component-definition-search-stops-at-first-match not run: no adapter for resolve-import
-resolve-import/component-definition-earlier-import-fails not run: no adapter for resolve-import
-resolve-import/component-definition-earlier-import-resolves-once not run: no adapter for resolve-import
-resolve-import/ssp-imports-catalog not run: no adapter for resolve-import
-resolve-import/ap-imports-profile not run: no adapter for resolve-import
-resolve-import/ar-imports-ssp not run: no adapter for resolve-import
 resolve-link/reference-link-to-resource not run: no adapter for resolve-link
 resolve-link/reference-link-to-another-document not run: no adapter for resolve-link
 resolve-link/diagram-link not run: no adapter for resolve-link

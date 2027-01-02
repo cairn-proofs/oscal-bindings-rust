@@ -35,7 +35,7 @@ const CURRENT_ENTRIES: [&str; 6] = [
 ];
 
 /// The operation entries of the traceability record.
-const PUBLIC_OPERATIONS: [&str; 41] = [
+const PUBLIC_OPERATIONS: [&str; 47] = [
     "oscal_bindings::v1::OSCAL_RELEASE",
     "oscal_bindings::v1::SPEC_VERSION",
     "oscal_bindings::v1::DocumentFacade",
@@ -77,6 +77,12 @@ const PUBLIC_OPERATIONS: [&str; 41] = [
     "oscal_bindings::v1::RlinkBuilder",
     "oscal_bindings::v1::ResourceBuilder",
     "oscal_bindings::v1::DocumentIdInput",
+    "oscal_bindings::v1::resolve_import",
+    "oscal_bindings::v1::Resolver",
+    "oscal_bindings::v1::Retrieved",
+    "oscal_bindings::v1::ResolverError",
+    "oscal_bindings::v1::ImportReference",
+    "oscal_bindings::v1::ResolvedImport",
 ];
 
 /// Builds a record with the given operation names.
@@ -287,6 +293,12 @@ pub struct oscal_bindings::v1::HashBuilder
 pub struct oscal_bindings::v1::RlinkBuilder
 pub struct oscal_bindings::v1::ResourceBuilder
 pub struct oscal_bindings::v1::DocumentIdInput
+pub fn oscal_bindings::v1::resolve_import
+pub trait oscal_bindings::v1::Resolver
+pub struct oscal_bindings::v1::Retrieved
+pub struct oscal_bindings::v1::ResolverError
+pub enum oscal_bindings::v1::ImportReference
+pub struct oscal_bindings::v1::ResolvedImport
 impl oscal_bindings::v1::Error
 impl core::fmt::Display for oscal_bindings::v1::Error
 impl core::error::Error for oscal_bindings::v1::Error

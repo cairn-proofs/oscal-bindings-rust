@@ -13,7 +13,8 @@ the language-neutral contract of [cairn-proofs/oscal-bindings-specs](https://git
 > [!IMPORTANT]
 > **Early development.** The public API holds the version constants, the error model, the generated typed
 > model of OSCAL 1.2.3, the document facade, the assessment period, the parse operations, the serialize
-> operations, element validation, and the back-matter builders. The API can change without notice.
+> operations, element validation, the back-matter builders, and the resolution of import references. The API can
+> change without notice.
 
 ## What works today
 
@@ -53,6 +54,9 @@ The public API, in the module `oscal_bindings::v1`, is:
   generates a UUID version 4 when the caller gives no identifier or key, and derives a UUID version 5 when the
   caller gives a key. Each builder validates its complete element. `DocumentIdInput` holds one raw document
   identifier for a resource.
+- **Import resolution.** `resolve_import` resolves one import reference of a document through the `Resolver` of
+  the caller, and returns a `ResolvedImport` with the parsed target and its base URI. `ImportReference` names the
+  import, and `Retrieved` and `ResolverError` are the result and error types of the resolver.
 
 The crate-private implementation includes:
 
@@ -65,8 +69,8 @@ The crate-private implementation includes:
 The [conformance report](docs/conformance.md) gives the status of each requirement. The badge above states the same
 result in one line. The corpus has 632 cases. Adapters run the `round-trip`, `parse`, `parse-typed`, `parse-file`,
 `assessment-period`, `validate-element`, `element-types`, `build-resource`, `build-hash`, `build-rlink`, `facade`,
-`parse-report`, `parse-report-file`, and `parse-report-typed` cases. The other operations wait for their issues. The
-badge states the expected failures, "235 expected failures", for the cases that do not run.
+`resolve-import`, `parse-report`, `parse-report-file`, and `parse-report-typed` cases. The other operations wait
+for their issues. The badge states the expected failures, "186 expected failures", for the cases that do not run.
 [`conformance/expected-failures.txt`](conformance/expected-failures.txt) lists each case with its reason.
 
 ## Installation
@@ -87,8 +91,8 @@ To try code that is not released yet, depend on the repository:
 oscal-bindings = { git = "https://github.com/cairn-proofs/oscal-bindings-rust" }
 ```
 
-The crate needs Rust 1.85 or later, uses edition 2024, forbids `unsafe` code, and has three dependencies:
-`getrandom`, `regex`, and `ryu-js`.
+The crate needs Rust 1.85 or later, uses edition 2024, forbids `unsafe` code, and has five dependencies:
+`getrandom`, `regex`, `ryu-js`, `sha2`, and `sha3`.
 
 ## Quick start
 
