@@ -27,7 +27,7 @@ use std::sync::LazyLock;
 
 use crate::v1::pattern::{Dialect, Pattern};
 
-mod base64;
+pub(crate) mod base64;
 pub(crate) mod datetime;
 pub(crate) mod uri;
 

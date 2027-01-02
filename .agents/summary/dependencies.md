@@ -4,7 +4,8 @@
 
 `[dependencies]` of `oscal-bindings` holds `getrandom` 0.4.4 for the fresh UUID version 4 of BMB-003.01,
 `ryu-js` 1.0.4 for the ECMAScript number format of RFC 8785 and `regex` 1.13.2 for the patterns of
-PRS-007 and CNS-010 (`docs/regex.md`).
+PRS-007 and CNS-010 (`docs/regex.md`). `sha2` 0.11 and `sha3` 0.12 give the eight hash algorithms of
+REF-008 with no default features.
 The standard library writes the RFC 8785 sample `43143ff3c1cb0959` as
 `1424953923781206.3`. RFC 8785 requires `1424953923781206.2`, which `ryu-js` gives. Keep the dependency set
 unchanged unless a requirement demands otherwise. `include` in `Cargo.toml` limits the published package to `src/`,

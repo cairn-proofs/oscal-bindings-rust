@@ -126,7 +126,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 
 | Path | Role |
 |---|---|
-| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the report forms and `Report`, the validity check `is_valid`, the serialize operations, the element operations `ElementValidation`, `element_types` and `validate_element`, and the back-matter builders `HashBuilder`, `RlinkBuilder`, `ResourceBuilder` and `DocumentIdInput`. |
+| `src/v1.rs` | Public surface: `OSCAL_RELEASE`, `SPEC_VERSION`, the error model re-exports, the facade items, the parse operations, the report forms and `Report`, the validity check `is_valid`, the serialize operations, the element operations `ElementValidation`, `element_types` and `validate_element`, the back-matter builders `HashBuilder`, `RlinkBuilder`, `ResourceBuilder` and `DocumentIdInput`, and the resolution items `resolve_import`, `ImportReference`, `ResolvedImport`, `Resolver`, `ResolverError` and `Retrieved`. |
 | `src/v1/builder.rs` | The back-matter builders `HashBuilder`, `RlinkBuilder`, `ResourceBuilder` and `DocumentIdInput`, and their shared check-and-decode pipeline. |
 | `src/v1/builder/tests.rs` | The scenario tests and synthetic-element tests of the back-matter builders. |
 | `src/v1/facade.rs` | `DocumentFacade`, `DocumentBody`, `AssessmentPeriod`, the common accessors and the assessment-period walk. |
@@ -154,8 +154,10 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/query/tests.rs` | The RFC 9535 cases, the union and order tests, the archive tests of the manifest queries, and the ignored benchmark. |
 | `src/v1/constraint.rs`, `constraint/load.rs`, `constraint/nodes.rs`, `constraint/key.rs`, `constraint/kinds.rs` | The constraint check of the seven kinds: the load of the vendored manifest, the context and target nodes, the keys, the kinds and the failures by entry position. |
 | `src/v1/constraint/tests.rs` | The CNS scenario tests, the corpus tests of the constraint cases and the valid documents, and the ignored benchmark. |
-| `src/v1/datatype.rs`, `datatype/datetime.rs`, `datatype/uri.rs`, `datatype/base64.rs` | The datatype checks of PRS-016 to PRS-019, PRS-028 and PRS-033, the datetime type of PRS-008 and the RFC 3986 parser. |
+| `src/v1/datatype.rs`, `datatype/datetime.rs`, `datatype/uri.rs`, `datatype/base64.rs` | The datatype checks of PRS-016 to PRS-019, PRS-028 and PRS-033, the datetime type of PRS-008, the RFC 3986 parser and reference resolution, and the base64 decoder. |
 | `src/v1/datatype/tests.rs` | The scenario-vector tests and the archive tests of the datatype checks. |
+| `src/v1/resolve.rs` | `Resolver`, `Retrieved`, `ResolverError`, `ImportReference`, `ResolvedImport` and `resolve_import`, and the pipeline of import reference resolution. |
+| `src/v1/resolve/tests.rs` | The scenario tests and the digest tests of import reference resolution. |
 | `src/v1/schema.rs`, `schema/compile.rs`, `schema/check.rs`, `schema/departure.rs`, `schema/number.rs` | The schema check of PRS-004, PRS-013, PRS-014, PRS-021, PRS-022, PRS-030 and PRS-032, the departure index and the number keywords. |
 | `src/v1/schema/version.rs` | The declared version, its major number and the rule of PRS-026. |
 | `src/v1/schema/tests.rs` | The scenario tests, the archive tests, the small-stack test and the ignored benchmark of the schema check. |
@@ -165,6 +167,7 @@ This binding is in Rust. `DEVELOPING.md` states the tools, the commands and the 
 | `src/v1/corpus/parse_report.rs`, `corpus/parse_report_file.rs`, `corpus/parse_report_typed.rs` | The adapters of the parse-report, parse-report-file and parse-report-typed operations. |
 | `src/v1/corpus/assessment_period.rs` | The adapter of the assessment-period operation. |
 | `src/v1/corpus/facade.rs` | The adapter of the facade operation. |
+| `src/v1/corpus/resolve_import.rs` | The adapter of the resolve-import operation. |
 | `src/v1/corpus/validate_element.rs` | The adapter of the validate-element operation. |
 | `src/v1/corpus/element_types.rs` | The adapter of the element-types operation. |
 | `src/v1/corpus/build_resource.rs` | The adapter of the build-resource operation. |

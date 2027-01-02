@@ -46,6 +46,114 @@ use crate::v1::{Category, Document, Entry, Error, OSCAL_RELEASE, Report, seriali
 /// The serialized document and entries of a successful report operation.
 type ReportResult = Result<(Vec<u8>, Vec<Entry>), Error>;
 
+/// One answer of a resolver table of a corpus case.
+#[derive(Clone, Debug)]
+pub(crate) enum ResolverReply {
+    /// The bytes of an archive file and their retrieval URI.
+    Bytes(Vec<u8>, String),
+    /// An error category. Only not-found and read-error are valid.
+    Category(Category),
+}
+
+/// The entries of a resolver table, with the error text of each malformed
+/// entry.
+pub(crate) type ResolverTable = Vec<(String, Result<ResolverReply, String>)>;
+
+/// Reads the `resolver` object of a case.
+///
+/// Each member name is a URI. An entry with an `input` member gives the bytes
+/// of that archive file and the optional `retrieval-uri`, or the URI. An entry
+/// with a `category` member gives a resolver error of that category. The
+/// function keeps a malformed entry as its error text, so the adapter reports
+/// it after the call when the operation requests that URI.
+pub(crate) fn resolver(case: &Case<'_>, archive: &Archive) -> Result<ResolverTable, String> {
+    let Some(Value::Object(members)) = value(case, "resolver") else {
+        return Err(format!("{}: resolver is not an object", case.id));
+    };
+    Ok(members
+        .iter()
+        .map(|(uri, value)| (uri.clone(), resolver_entry(case, archive, uri, value)))
+        .collect())
+}
+
+/// Reads one entry of a resolver table.
+fn resolver_entry(
+    case: &Case<'_>,
+    archive: &Archive,
+    uri: &str,
+    value: &Value,
+) -> Result<ResolverReply, String> {
+    let Value::Object(members) = value else {
+        return Err(format!(
+            "{}: the resolver entry {uri} is not an object",
+            case.id
+        ));
+    };
+    let member = |name: &str| {
+        members
+            .iter()
+            .find(|(candidate, _)| candidate == name)
+            .map(|(_, value)| value)
+    };
+    if let Some(input) = member("input") {
+        let Value::String(input) = input else {
+            return Err(format!(
+                "{}: the resolver entry {uri} has no string input",
+                case.id
+            ));
+        };
+        let path = format!("corpus/{OSCAL_RELEASE}/{input}");
+        let bytes = archive
+            .file(&path)
+            .ok_or_else(|| format!("{}: the archive has no {path}", case.id))?
+            .to_vec();
+        let retrieval_uri = match member("retrieval-uri") {
+            None => uri.to_string(),
+            Some(Value::String(retrieval_uri)) => retrieval_uri.clone(),
+            Some(_) => {
+                return Err(format!(
+                    "{}: the resolver entry {uri} has no string retrieval-uri",
+                    case.id
+                ));
+            }
+        };
+        return Ok(ResolverReply::Bytes(bytes, retrieval_uri));
+    }
+    if let Some(category) = member("category") {
+        let Value::String(category) = category else {
+            return Err(format!(
+                "{}: the resolver entry {uri} has no string category",
+                case.id
+            ));
+        };
+        return match category.as_str() {
+            "not-found" => Ok(ResolverReply::Category(Category::NotFound)),
+            "read-error" => Ok(ResolverReply::Category(Category::Read)),
+            _ => Err(format!(
+                "{}: the resolver entry {uri} has category {category}",
+                case.id
+            )),
+        };
+    }
+    Err(format!(
+        "{}: the resolver entry {uri} has neither input nor category",
+        case.id
+    ))
+}
+
+/// Returns `expected-base-uri` as a string, or `None` for null or a missing
+/// member.
+pub(crate) fn expected_base_uri<'a>(case: &Case<'a>) -> Result<Option<&'a str>, String> {
+    match value(case, "expected-base-uri") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(format!(
+            "{}: expected-base-uri is neither null nor a string",
+            case.id
+        )),
+    }
+}
+
 /// The category names of the corpus and their error categories.
 ///
 /// `limit-exceeded` is not a category of the corpus list, so it has no entry.

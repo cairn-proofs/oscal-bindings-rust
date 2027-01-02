@@ -197,6 +197,7 @@ fn adapters_follow_the_operation_order() {
             "build-hash",
             "build-rlink",
             "facade",
+            "resolve-import",
             "parse-report",
             "parse-report-file",
             "parse-report-typed"
@@ -212,6 +213,49 @@ fn adapters_follow_the_operation_order() {
         .find(|(name, _)| *name == "parse-report")
         .expect("the parse-report adapter is present");
     assert!(report.expected.contains(&"expected-constraints"));
+}
+
+/// The resolve-import adapter reports a target that the case does not
+/// expect, a base URI difference, a request difference and a reference path
+/// that names no import.
+#[test]
+fn resolve_import_adapter_reports_mismatches() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let message = run_adapter(
+        "resolve-import",
+        r#"{"id":"synthetic/resolve-import-target","operation":"resolve-import","input":"documents/resolution/profile-hrefs.json","reference":"$['profile']['imports'][0]['href']","resolver":{"https://example.org/c/catalog.json":{"input":"documents/valid/catalog.json"}},"expected-category":"not-found","expected-requests":[]}"#,
+        &archive,
+    )
+    .expect_err("the resolution returns a target");
+    assert!(
+        message.contains("the resolution returns a target"),
+        "{message}"
+    );
+
+    let message = run_adapter(
+        "resolve-import",
+        r#"{"id":"synthetic/resolve-import-base-uri","operation":"resolve-import","input":"documents/resolution/profile-hrefs.json","reference":"$['profile']['imports'][0]['href']","resolver":{"https://example.org/c/catalog.json":{"input":"documents/valid/catalog.json"}},"expected":"expected/catalog.json","expected-base-uri":"https://example.org/other","expected-requests":["https://example.org/c/catalog.json"]}"#,
+        &archive,
+    )
+    .expect_err("the base URI differs");
+    assert!(message.contains("base URI"), "{message}");
+
+    let message = run_adapter(
+        "resolve-import",
+        r#"{"id":"synthetic/resolve-import-requests","operation":"resolve-import","input":"documents/resolution/profile-hrefs.json","reference":"$['profile']['imports'][0]['href']","resolver":{"https://example.org/c/catalog.json":{"input":"documents/valid/catalog.json"}},"expected":"expected/catalog.json","expected-base-uri":"https://example.org/c/catalog.json","expected-requests":[]}"#,
+        &archive,
+    )
+    .expect_err("the requests differ");
+    assert!(message.contains("requests"), "{message}");
+
+    let message = run_adapter(
+        "resolve-import",
+        r#"{"id":"synthetic/resolve-import-reference","operation":"resolve-import","input":"documents/resolution/profile-hrefs.json","reference":"$['profile']['imports'][0]","resolver":{},"expected-category":"reference-error","expected-requests":[]}"#,
+        &archive,
+    )
+    .expect_err("the reference names no import");
+    assert!(message.contains("names no import reference"), "{message}");
 }
 
 /// The builder adapters report a result where the case expects an error, an

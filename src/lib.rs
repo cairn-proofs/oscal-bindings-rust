@@ -23,7 +23,8 @@
 //! [`v1::validate_element`] checks one standalone element against a named
 //! element type, and [`v1::element_types`] lists the element-type names.
 //! [`v1::HashBuilder`], [`v1::RlinkBuilder`] and [`v1::ResourceBuilder`]
-//! build validated back-matter elements.
+//! build validated back-matter elements. [`v1::resolve_import`] resolves one
+//! import reference of a document through the [`v1::Resolver`] of the caller.
 
 #![forbid(unsafe_code)]
 
