@@ -613,25 +613,25 @@ fn merge_paths(base: &Reference<'_>, reference_path: &str) -> String {
 /// A `..` segment above the root gives no segment above the root. The
 /// function reads the input once and does not recurse.
 pub(crate) fn remove_dot_segments(path: &str) -> String {
-    let mut input = path.to_string();
+    let mut input = path;
     let mut output = String::with_capacity(path.len());
     while !input.is_empty() {
-        if input.starts_with("../") {
-            input.drain(..3);
-        } else if input.starts_with("./") {
-            input.drain(..2);
+        if let Some(rest) = input.strip_prefix("../") {
+            input = rest;
+        } else if let Some(rest) = input.strip_prefix("./") {
+            input = rest;
         } else if input.starts_with("/./") {
-            input.replace_range(..3, "/");
+            input = &input[2..];
         } else if input == "/." {
-            input.replace_range(..2, "/");
+            input = "/";
         } else if input.starts_with("/../") {
-            input.replace_range(..4, "/");
+            input = &input[3..];
             remove_last_segment(&mut output);
         } else if input == "/.." {
-            input.replace_range(..3, "/");
+            input = "/";
             remove_last_segment(&mut output);
         } else if input == "." || input == ".." {
-            input.clear();
+            input = "";
         } else {
             let end = if let Some(rest) = input.strip_prefix('/') {
                 rest.find('/').map_or(input.len(), |index| index + 1)
@@ -639,7 +639,7 @@ pub(crate) fn remove_dot_segments(path: &str) -> String {
                 input.find('/').unwrap_or(input.len())
             };
             output.push_str(&input[..end]);
-            input.drain(..end);
+            input = &input[end..];
         }
     }
     output
@@ -1088,5 +1088,20 @@ mod tests {
         ] {
             assert_eq!(remove_dot_segments(path), expected, "{path:?}");
         }
+    }
+
+    /// A long path of dot segments keeps its RFC 3986 result without the
+    /// quadratic byte movement of the old front-draining implementation.
+    #[test]
+    fn long_dot_segment_paths_resolve_in_one_pass() {
+        let path = "/a/..".repeat(200_000);
+        assert_eq!(remove_dot_segments(&path), "/");
+
+        let reference_text = format!("https://example.org{path}");
+        let reference = parse_reference(&reference_text).unwrap();
+        assert_eq!(
+            resolve(None, &reference).as_deref(),
+            Some("https://example.org/")
+        );
     }
 }

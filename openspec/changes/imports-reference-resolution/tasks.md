@@ -114,9 +114,9 @@ Each new source file starts with the license header of the other files in `src/`
 
 ## 6. Integration checks
 
-- [ ] 6.1 Verify that `cargo fmt --all --check`,
+- [x] 6.1 Verify that `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo deny check`,
   `mise run headers` and `mise run surface` each exit 0. Verify that
   `cargo +1.85 build --workspace --locked` exits 0 and prints no warning, and that
-  `cargo +1.85 test -p oscal-bindings --lib --locked v1::resolve` passes 50 tests. Verify that
+  `cargo +1.85 test -p oscal-bindings --lib --locked v1::resolve` passes 55 tests. Verify that
   `openspec validate imports-reference-resolution --strict` exits 0.

@@ -24,6 +24,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::process::{Command, Output};
 use std::sync::{Mutex, MutexGuard};
 
+use super::input::ResolverReply;
 use super::*;
 use crate::v1::{Category, Error};
 
@@ -2225,4 +2226,161 @@ fn report_adapter_rejects_an_entry_without_an_id() {
         let error = input::check_report(case, &archive, result).expect_err("the entry has no id");
         assert_eq!(error, "synthetic/no-entry-id: the entry at $ has no id");
     });
+}
+
+/// The resolver reader accepts each answer form and reports malformed members.
+#[test]
+fn resolver_reader_handles_valid_and_malformed_entries() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+    let catalog = archive
+        .file("corpus/1.2.3/documents/valid/catalog.json")
+        .expect("the archive has the catalog");
+
+    with_case(
+        r#"{"id":"x/y","operation":"resolve-import","resolver":{"https://example.org/a":{"input":"documents/valid/catalog.json"},"https://example.org/b":{"input":"documents/valid/catalog.json","retrieval-uri":"https://example.org/v2/catalog.json"},"https://example.org/c":{"category":"not-found"},"https://example.org/d":{"category":"read-error"},"https://example.org/e":{"input":"documents/valid/catalog.json","category":"read-error"}}}"#,
+        |case| {
+            let table = input::resolver(case, &archive).expect("the resolver object is read");
+            assert_eq!(table.len(), 5);
+            match &table[0].1 {
+                Ok(ResolverReply::Bytes(bytes, retrieval_uri)) => {
+                    assert_eq!(bytes, catalog);
+                    assert_eq!(retrieval_uri, "https://example.org/a");
+                }
+                other => panic!("unexpected entry: {other:?}"),
+            }
+            match &table[1].1 {
+                Ok(ResolverReply::Bytes(_, retrieval_uri)) => {
+                    assert_eq!(retrieval_uri, "https://example.org/v2/catalog.json");
+                }
+                other => panic!("unexpected entry: {other:?}"),
+            }
+            assert!(matches!(table[2].1, Ok(ResolverReply::NotFound)));
+            assert!(matches!(table[3].1, Ok(ResolverReply::Read)));
+            assert!(
+                matches!(table[4].1, Ok(ResolverReply::Bytes(_, _))),
+                "an input member takes precedence over a category member"
+            );
+        },
+    );
+
+    with_case(
+        r#"{"id":"x/y","operation":"resolve-import","resolver":[]}"#,
+        |case| {
+            assert_eq!(
+                input::resolver(case, &archive).unwrap_err(),
+                "x/y: resolver is not an object"
+            );
+        },
+    );
+
+    with_case(
+        r#"{"id":"x/y","operation":"resolve-import","resolver":{"https://example.org/non-object":1,"https://example.org/input-number":{"input":1},"https://example.org/missing":{"input":"documents/does-not-exist.json"},"https://example.org/retrieval":{"input":"documents/valid/catalog.json","retrieval-uri":1},"https://example.org/category-number":{"category":1},"https://example.org/category-unknown":{"category":"other"},"https://example.org/neither":{}}}"#,
+        |case| {
+            let table = input::resolver(case, &archive).expect("entry errors stay in the table");
+            assert_eq!(table.len(), 7);
+            for (uri, wanted) in [
+                ("https://example.org/non-object", "is not an object"),
+                ("https://example.org/input-number", "has no string input"),
+                (
+                    "https://example.org/missing",
+                    "the archive has no corpus/1.2.3/documents/does-not-exist.json",
+                ),
+                (
+                    "https://example.org/retrieval",
+                    "has no string retrieval-uri",
+                ),
+                (
+                    "https://example.org/category-number",
+                    "has no string category",
+                ),
+                ("https://example.org/category-unknown", "has category other"),
+                (
+                    "https://example.org/neither",
+                    "has neither input nor category",
+                ),
+            ] {
+                let (_, result) = table
+                    .iter()
+                    .find(|(candidate, _)| candidate == uri)
+                    .expect("the entry exists");
+                let error = result.as_ref().unwrap_err();
+                assert!(error.contains(wanted), "{error}");
+            }
+        },
+    );
+}
+
+/// The adapter reports a malformed resolver entry after the operation requests it.
+#[test]
+fn resolve_import_adapter_reports_malformed_resolver_entries() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let message = run_adapter(
+        "resolve-import",
+        r#"{"id":"synthetic/resolve-malformed-entry","operation":"resolve-import","input":"documents/resolution/profile-hrefs.json","reference":"$['profile']['imports'][0]['href']","resolver":{"https://example.org/c/catalog.json":1},"expected-category":"not-found","expected-requests":["https://example.org/c/catalog.json"]}"#,
+        &archive,
+    )
+    .expect_err("the requested malformed entry is reported");
+    assert!(
+        message.contains("the resolver entry https://example.org/c/catalog.json is not an object"),
+        "{message}"
+    );
+
+    run_adapter(
+        "resolve-import",
+        r#"{"id":"synthetic/resolve-unused-malformed-entry","operation":"resolve-import","input":"documents/resolution/profile-hrefs.json","reference":"$['profile']['imports'][0]['href']","resolver":{"https://example.org/c/catalog.json":{"input":"documents/valid/catalog.json"},"https://example.org/unused":1},"expected":"expected/catalog.json","expected-base-uri":"https://example.org/c/catalog.json","expected-requests":["https://example.org/c/catalog.json"]}"#,
+        &archive,
+    )
+    .expect("an unused malformed entry does not fail the case");
+}
+
+/// The adapter rejects malformed base URI members.
+#[test]
+fn resolve_import_adapter_checks_malformed_base_uri_members() {
+    let archive = crate::v1::pattern::tests::pinned_archive();
+
+    let message = run_adapter(
+        "resolve-import",
+        r#"{"id":"synthetic/resolve-base-uri-type","operation":"resolve-import","input":"documents/resolution/profile-hrefs.json","reference":"$['profile']['imports'][0]['href']","base-uri":1,"resolver":{},"expected-category":"reference-error","expected-requests":[]}"#,
+        &archive,
+    )
+    .expect_err("base-uri must be a string");
+    assert!(message.contains("base-uri is not a string"), "{message}");
+
+    let message = run_adapter(
+        "resolve-import",
+        r#"{"id":"synthetic/resolve-expected-base-type","operation":"resolve-import","input":"documents/resolution/profile-hrefs.json","reference":"$['profile']['imports'][0]['href']","resolver":{"https://example.org/c/catalog.json":{"input":"documents/valid/catalog.json"}},"expected":"expected/catalog.json","expected-base-uri":1,"expected-requests":["https://example.org/c/catalog.json"]}"#,
+        &archive,
+    )
+    .expect_err("expected-base-uri must be null or a string");
+    assert!(
+        message.contains("expected-base-uri is neither null nor a string"),
+        "{message}"
+    );
+
+    with_case(r#"{"id":"x/y","operation":"resolve-import"}"#, |case| {
+        assert_eq!(input::expected_base_uri(case).unwrap(), None)
+    });
+    with_case(
+        r#"{"id":"x/y","operation":"resolve-import","expected-base-uri":null}"#,
+        |case| assert_eq!(input::expected_base_uri(case).unwrap(), None),
+    );
+    with_case(
+        r#"{"id":"x/y","operation":"resolve-import","expected-base-uri":"https://example.org/"}"#,
+        |case| {
+            assert_eq!(
+                input::expected_base_uri(case).unwrap(),
+                Some("https://example.org/")
+            );
+        },
+    );
+    with_case(
+        r#"{"id":"x/y","operation":"resolve-import","expected-base-uri":1}"#,
+        |case| {
+            assert_eq!(
+                input::expected_base_uri(case).unwrap_err(),
+                "x/y: expected-base-uri is neither null nor a string"
+            );
+        },
+    );
 }

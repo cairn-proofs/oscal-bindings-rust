@@ -27,7 +27,10 @@ use super::{
     resolve_import,
 };
 use crate::v1::Category;
-use crate::v1::model::{HashAlgorithm, Import, OscalDocument, UriReferenceDatatype};
+use crate::v1::model::{
+    BackMatter, BackMatterResource, BackMatterResourceRlink, HashAlgorithm, Import, OscalDocument,
+    UriReferenceDatatype, UuidDatatype,
+};
 use crate::v1::parse;
 use crate::v1::pattern::tests::pinned_archive;
 
@@ -141,6 +144,23 @@ fn no_answers() -> Recorder {
     Recorder::new(Vec::new())
 }
 
+/// A back-matter resource with one rlink.
+fn resource(uuid: &str, href: &str) -> BackMatterResource {
+    let mut resource =
+        BackMatterResource::new(UuidDatatype::new(uuid).expect("the test UUID is valid"));
+    resource.rlinks.push(BackMatterResourceRlink::new(
+        UriReferenceDatatype::new(href).expect("the test href is valid"),
+    ));
+    resource
+}
+
+/// Back matter with one rlink resource.
+fn resource_back_matter(uuid: &str, href: &str) -> BackMatter {
+    let mut back_matter = BackMatter::new();
+    back_matter.resources.push(resource(uuid, href));
+    back_matter
+}
+
 /// The base URI of the NIST low-baseline profile case.
 const NIST_BASE: &str = "https://raw.githubusercontent.com/usnistgov/oscal-content/78650f02ad9321bb7b817846f8fbd4f2bcd620de/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_LOW-baseline_profile.json";
 /// The URI of the NIST catalog in the resolver table.
@@ -176,6 +196,10 @@ fn resolver_not_found() {
     )
     .unwrap_err();
     assert_eq!(error.category(), Category::NotFound);
+    assert_eq!(
+        error.message(),
+        "the resolver cannot find https://example.org/c/catalog.json: not found"
+    );
     assert_eq!(resolver.requests(), ["https://example.org/c/catalog.json"]);
 }
 
@@ -194,6 +218,10 @@ fn resolver_read_error() {
     )
     .unwrap_err();
     assert_eq!(error.category(), Category::Read);
+    assert_eq!(
+        error.message(),
+        "the resolver cannot read https://example.org/c/catalog.json: read error"
+    );
 }
 
 /// spec: REF-002.01
@@ -905,6 +933,10 @@ fn relative_retrieval_uri() {
     )
     .unwrap_err();
     assert_eq!(error.category(), Category::Read);
+    assert_eq!(
+        error.message(),
+        "the retrieval URI of https://example.org/c/catalog.json is not an absolute URI: catalog.json"
+    );
     assert_eq!(resolver.requests(), ["https://example.org/c/catalog.json"]);
 }
 
@@ -1085,6 +1117,30 @@ fn reference_that_does_not_fit() {
     assert_eq!(error.category(), Category::Access);
     assert!(resolver.requests().is_empty());
 
+    for reference in [
+        ImportReference::AssessmentPlan,
+        ImportReference::AssessmentResults,
+        ImportReference::PlanOfActionAndMilestones,
+        ImportReference::ComponentDefinition(0),
+    ] {
+        let mut resolver = no_answers();
+        let error = resolve_import(&document(P), reference, None, &mut resolver).unwrap_err();
+        assert_eq!(error.category(), Category::Access, "{reference:?}");
+        assert!(resolver.requests().is_empty(), "{reference:?}");
+    }
+
+    let mut resolver = Recorder::new(vec![answer("https://example.org/c/catalog.json", K)]);
+    let error = resolve_import(
+        &document(P),
+        ImportReference::SystemSecurityPlan,
+        Some("p/profile.json"),
+        &mut resolver,
+    )
+    .unwrap_err();
+    assert_eq!(error.category(), Category::Reference);
+    assert!(error.message().starts_with("the base URI"));
+    assert!(resolver.requests().is_empty());
+
     let mut poam = document("documents/valid/plan-of-action-and-milestones.json");
     let OscalDocument::PlanOfActionAndMilestones(wrapper) = &mut poam else {
         panic!("the fixture is a plan of action and milestones");
@@ -1094,6 +1150,17 @@ fn reference_that_does_not_fit() {
     let error = resolve_import(
         &poam,
         ImportReference::PlanOfActionAndMilestones,
+        None,
+        &mut resolver,
+    )
+    .unwrap_err();
+    assert_eq!(error.category(), Category::Access);
+    assert!(resolver.requests().is_empty());
+
+    let mut resolver = no_answers();
+    let error = resolve_import(
+        &document(D2),
+        ImportReference::ComponentDefinition(9),
         None,
         &mut resolver,
     )
@@ -1201,4 +1268,232 @@ fn trait_object_resolver() {
     )
     .unwrap();
     assert!(matches!(result.document(), OscalDocument::Catalog(_)));
+}
+
+/// spec: REF-003.01, REF-004.03
+#[test]
+fn include_controls_import_resolves() {
+    let uri = "https://example.org/catalog/xml/basic_catalog.xml";
+    let mut resolver = Recorder::new(vec![answer(uri, K)]);
+    let result = resolve_import(
+        &document("documents/valid/profile.json"),
+        ImportReference::Profile(0),
+        Some("https://example.org/a/b/profile.json"),
+        &mut resolver,
+    )
+    .unwrap();
+    assert!(matches!(result.document(), OscalDocument::Catalog(_)));
+    assert_eq!(resolver.requests(), [uri]);
+}
+
+/// spec: REF-005.01
+#[test]
+fn fragment_imports_use_each_document_back_matter() {
+    let uuid = "00000000-0000-4000-8000-0000000000aa";
+
+    let target = "https://example.org/targets/profile.json";
+    let mut ssp = document("documents/valid/system-security-plan.json");
+    let OscalDocument::SystemSecurityPlan(wrapper) = &mut ssp else {
+        panic!("the fixture is a system security plan");
+    };
+    wrapper.system_security_plan.import_profile.href =
+        UriReferenceDatatype::new(format!("#{uuid}")).unwrap();
+    wrapper.system_security_plan.back_matter = Some(resource_back_matter(uuid, target));
+    let mut resolver = Recorder::new(vec![answer(target, "documents/valid/profile.json")]);
+    let result = resolve_import(
+        &ssp,
+        ImportReference::SystemSecurityPlan,
+        None,
+        &mut resolver,
+    )
+    .unwrap();
+    assert!(matches!(result.document(), OscalDocument::Profile(_)));
+    assert_eq!(result.base_uri(), Some(target));
+    assert_eq!(resolver.requests(), [target]);
+
+    let target = "https://example.org/targets/ssp.json";
+    let mut plan = document("documents/valid/assessment-plan.json");
+    let OscalDocument::AssessmentPlan(wrapper) = &mut plan else {
+        panic!("the fixture is an assessment plan");
+    };
+    wrapper.assessment_plan.import_ssp.href =
+        UriReferenceDatatype::new(format!("#{uuid}")).unwrap();
+    wrapper.assessment_plan.back_matter = Some(resource_back_matter(uuid, target));
+    let mut resolver = Recorder::new(vec![answer(
+        target,
+        "documents/valid/system-security-plan.json",
+    )]);
+    let result =
+        resolve_import(&plan, ImportReference::AssessmentPlan, None, &mut resolver).unwrap();
+    assert!(matches!(
+        result.document(),
+        OscalDocument::SystemSecurityPlan(_)
+    ));
+    assert_eq!(result.base_uri(), Some(target));
+    assert_eq!(resolver.requests(), [target]);
+
+    let target = "https://example.org/targets/assessment-plan.json";
+    let mut results = document("documents/valid/assessment-results.json");
+    let OscalDocument::AssessmentResults(wrapper) = &mut results else {
+        panic!("the fixture is assessment results");
+    };
+    wrapper.assessment_results.import_ap.href =
+        UriReferenceDatatype::new(format!("#{uuid}")).unwrap();
+    wrapper.assessment_results.back_matter = Some(resource_back_matter(uuid, target));
+    let mut resolver = Recorder::new(vec![answer(target, "documents/valid/assessment-plan.json")]);
+    let result = resolve_import(
+        &results,
+        ImportReference::AssessmentResults,
+        None,
+        &mut resolver,
+    )
+    .unwrap();
+    assert!(matches!(
+        result.document(),
+        OscalDocument::AssessmentPlan(_)
+    ));
+    assert_eq!(result.base_uri(), Some(target));
+    assert_eq!(resolver.requests(), [target]);
+
+    let target = "https://example.org/targets/ssp-for-poam.json";
+    let mut poam = document("documents/valid/plan-of-action-and-milestones.json");
+    let OscalDocument::PlanOfActionAndMilestones(wrapper) = &mut poam else {
+        panic!("the fixture is a plan of action and milestones");
+    };
+    wrapper
+        .plan_of_action_and_milestones
+        .import_ssp
+        .as_mut()
+        .expect("the fixture imports an SSP")
+        .href = UriReferenceDatatype::new(format!("#{uuid}")).unwrap();
+    wrapper.plan_of_action_and_milestones.back_matter = Some(resource_back_matter(uuid, target));
+    let mut resolver = Recorder::new(vec![answer(
+        target,
+        "documents/valid/system-security-plan.json",
+    )]);
+    let result = resolve_import(
+        &poam,
+        ImportReference::PlanOfActionAndMilestones,
+        None,
+        &mut resolver,
+    )
+    .unwrap();
+    assert!(matches!(
+        result.document(),
+        OscalDocument::SystemSecurityPlan(_)
+    ));
+    assert_eq!(result.base_uri(), Some(target));
+    assert_eq!(resolver.requests(), [target]);
+}
+
+/// spec: REF-005.01, REF-013.01
+#[test]
+fn resource_search_uses_the_first_local_resource() {
+    let uuid = "00000000-0000-4000-8000-000000000011";
+    let first = "https://example.org/first.json";
+    let second = "https://example.org/second.json";
+    let mut profile = document(F);
+    let OscalDocument::Profile(wrapper) = &mut profile else {
+        panic!("the fixture is a profile");
+    };
+    let mut back_matter = BackMatter::new();
+    back_matter.resources.push(resource(uuid, first));
+    back_matter.resources.push(resource(uuid, second));
+    wrapper.profile.back_matter = Some(back_matter);
+    let mut resolver = Recorder::new(vec![answer(first, K), answer(second, M)]);
+    let result =
+        resolve_import(&profile, ImportReference::Profile(1), None, &mut resolver).unwrap();
+    assert!(matches!(result.document(), OscalDocument::Catalog(_)));
+    assert_eq!(resolver.requests(), [first]);
+
+    let uuid = "00000000-0000-4000-8000-0000000000aa";
+    let own = "https://example.org/own-component-definition.json";
+    let mut definition = document(D2);
+    let OscalDocument::ComponentDefinition(wrapper) = &mut definition else {
+        panic!("the fixture is a component definition");
+    };
+    wrapper.component_definition.import_component_definitions[1].href =
+        UriReferenceDatatype::new(format!("#{uuid}")).unwrap();
+    wrapper.component_definition.back_matter = Some(resource_back_matter(uuid, own));
+    let mut resolver = Recorder::new(vec![
+        answer(
+            "https://example.org/d/first.json",
+            "documents/resolution/component-definition-with-resource-a.json",
+        ),
+        answer(
+            "https://example.org/d/second.json",
+            "documents/valid/component-definition.json",
+        ),
+        answer(own, "documents/valid/component-definition.json"),
+    ]);
+    let result = resolve_import(
+        &definition,
+        ImportReference::ComponentDefinition(1),
+        None,
+        &mut resolver,
+    )
+    .unwrap();
+    assert!(matches!(
+        result.document(),
+        OscalDocument::ComponentDefinition(_)
+    ));
+    assert_eq!(result.base_uri(), Some(own));
+    assert_eq!(resolver.requests(), [own]);
+}
+
+/// spec: REF-008.02, REF-009.03, REF-009.04
+#[test]
+fn target_errors_follow_the_pipeline_order() {
+    let uri = "https://example.org/c/catalog.json";
+    let mut resolver = Recorder::new(vec![bytes_answer(uri, b"not JSON".to_vec())]);
+    let error = resolve_import(
+        &document(F),
+        ImportReference::Profile(11),
+        Some("https://example.org/p/profile.json"),
+        &mut resolver,
+    )
+    .unwrap_err();
+    assert_eq!(error.category(), Category::Integrity);
+    assert!(error.message().contains("SHA-256 digest"));
+
+    let bytes = b"{\"catalog\":".to_vec();
+    let direct = parse(&bytes).unwrap_err();
+    let mut resolver = Recorder::new(vec![bytes_answer(uri, bytes)]);
+    let error = resolve_import(
+        &document(P),
+        ImportReference::Profile(0),
+        None,
+        &mut resolver,
+    )
+    .unwrap_err();
+    assert_eq!(error.category(), Category::Parse);
+    assert_eq!(error.message(), direct.message());
+    assert!(!error.message().contains("offers no YAML"));
+
+    let mut resolver = Recorder::new(vec![bytes_answer(uri, Vec::new())]);
+    let error = resolve_import(
+        &document(P),
+        ImportReference::Profile(0),
+        None,
+        &mut resolver,
+    )
+    .unwrap_err();
+    assert_eq!(error.category(), Category::Parse);
+    assert!(error.message().contains("offers no YAML"));
+    assert_eq!(resolver.requests(), [uri]);
+}
+
+#[test]
+fn resolved_import_into_document_returns_the_target() {
+    let mut resolver = Recorder::new(vec![answer("https://example.org/c/catalog.json", K)]);
+    let result = resolve_import(
+        &document(P),
+        ImportReference::Profile(0),
+        None,
+        &mut resolver,
+    )
+    .unwrap();
+    let expected = document(K);
+    assert_eq!(result.document(), &expected);
+    assert_eq!(result.into_document(), expected);
 }
